@@ -33,6 +33,8 @@ __all__ = [
     'cancel_outsourcing_order',
     'issue_outsourcing_materials',
     'get_outsourcing_moves',
+    'receive_outsourcing_order',
+    'get_outsourcing_receipts',
 ]
 
 
@@ -494,6 +496,193 @@ def get_outsourcing_moves(out_id) -> list[dict[str, Any]]:
             LEFT JOIN warehouse tw ON tw.id = sm.to_warehouse_id
             WHERE sm.ref_type = 'outsourcing_order' AND sm.ref_id = ?
             ORDER BY sm.id
+        ''', (parsed_id,)).fetchall()
+    finally:
+        conn.close()
+    return [dict(row) for row in rows]
+
+
+def _parse_receive_qty(value: Any) -> float:
+    if isinstance(value, bool) or value is None:
+        raise ValueError('收货数量格式错误')
+    if isinstance(value, (int, float)):
+        try:
+            parsed = float(value)
+        except OverflowError as exc:
+            raise ValueError('收货数量格式错误') from exc
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            raise ValueError('收货数量格式错误')
+        try:
+            parsed = float(text)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError('收货数量格式错误') from exc
+    else:
+        raise ValueError('收货数量格式错误')
+    if not math.isfinite(parsed):
+        raise ValueError('收货数量格式错误')
+    if parsed <= 0:
+        raise ValueError('收货数量必须大于0')
+    return parsed
+
+
+def receive_outsourcing_order(out_id, qty, user_id=None, notes='') -> dict[str, Any]:
+    """委外完工入库：成品入主仓，按 unit_qty × 收货量耗用外协仓批次。"""
+    actor = _optional_user_id(user_id)
+    clean_notes = _clean_text(notes)
+    with transaction() as conn:
+        parsed_id = _parse_id(out_id, '委外订单不存在')
+        order = conn.execute(
+            'SELECT id, out_no, supplier_id, product_part_id, qty, status '
+            'FROM outsourcing_order WHERE id = ?',
+            (parsed_id,),
+        ).fetchone()
+        if not order:
+            raise ValueError('委外订单不存在')
+        if order['status'] not in ('已发料', '部分完工'):
+            raise ValueError(f"当前状态 {order['status']} 不可收货")
+
+        qty_value = _parse_receive_qty(qty)
+        received_row = conn.execute(
+            'SELECT COALESCE(SUM(qty), 0) FROM outsourcing_receipt WHERE out_id = ?',
+            (parsed_id,),
+        ).fetchone()
+        received_before = float(received_row[0])
+        order_qty = float(order['qty'])
+        if received_before + qty_value > order_qty + 1e-9:
+            raise ValueError('收货数量超过委外订单数量')
+
+        sub_row = conn.execute(
+            'SELECT id FROM warehouse WHERE code = ?',
+            (f"WH-SUB-{order['supplier_id']}",),
+        ).fetchone()
+        sub_wh = int(sub_row['id']) if sub_row else None
+
+        materials = conn.execute('''
+            SELECT om.id, om.part_id, om.unit_qty, om.required_qty, om.issued_qty,
+                   p.part_number
+            FROM outsourcing_material om
+            JOIN part p ON p.id = om.part_id
+            WHERE om.out_id = ?
+            ORDER BY om.id
+        ''', (parsed_id,)).fetchall()
+
+        consumes: list[tuple[int, int, float, list[int]]] = []
+        for row in materials:
+            consume = float(row['unit_qty']) * qty_value
+            if consume <= 1e-9:
+                continue
+            lots: list[Any] = []
+            if sub_wh is not None:
+                lots = conn.execute('''
+                    SELECT id, qty FROM stock_lot
+                    WHERE warehouse_id = ? AND part_id = ?
+                      AND source_type = 'outsourcing_issue' AND source_id = ?
+                      AND qty > 1e-9
+                    ORDER BY received_at, id
+                ''', (sub_wh, int(row['part_id']), parsed_id)).fetchall()
+            available = sum(float(lot['qty']) for lot in lots)
+            if available + 1e-9 < consume:
+                raise ValueError(f"外协仓物料 {row['part_number']} 不足")
+            lot_ids = [int(lot['id']) for lot in lots]
+            consumes.append((int(row['id']), int(row['part_id']), consume, lot_ids))
+
+        main_wh = get_or_create_main_warehouse(conn)
+        receipt_seq = conn.execute(
+            'SELECT COUNT(*) FROM outsourcing_receipt WHERE out_id = ?',
+            (parsed_id,),
+        ).fetchone()[0] + 1
+        out_no = order['out_no']
+        lot_no = f'{out_no}-R{receipt_seq:02d}'
+        finished_lot_id = stock_in(
+            conn, part_id=int(order['product_part_id']), warehouse_id=main_wh,
+            qty=qty_value, move_type='委外入库', lot_no=lot_no,
+            supplier_id=int(order['supplier_id']), source_type='outsourcing',
+            source_id=parsed_id, ref_type='outsourcing_order', ref_id=parsed_id,
+            operator_id=actor, notes=clean_notes or out_no,
+        )
+
+        for _material_id, part_id, consume, lot_ids in consumes:
+            stock_move_fifo(
+                conn, part_id=part_id, warehouse_id=int(sub_wh), qty=consume,
+                move_type='委外耗用', ref_type='outsourcing_order',
+                ref_id=parsed_id, operator_id=actor, notes=out_no,
+                lot_ids=lot_ids,
+            )
+
+        cursor = conn.execute(
+            'INSERT INTO outsourcing_receipt (out_id, qty, lot_id, received_by, notes) '
+            'VALUES (?, ?, ?, ?, ?)',
+            (parsed_id, qty_value, finished_lot_id, actor, clean_notes),
+        )
+        receipt_id = int(cursor.lastrowid)
+        new_received = received_before + qty_value
+
+        material_rows = conn.execute(
+            'SELECT id, unit_qty, issued_qty FROM outsourcing_material WHERE out_id = ?',
+            (parsed_id,),
+        ).fetchall()
+        for row in material_rows:
+            loss_qty = float(row['issued_qty']) - float(row['unit_qty']) * new_received
+            if loss_qty < 0:
+                loss_qty = 0.0
+            if abs(loss_qty) < 1e-9:
+                loss_qty = 0.0
+            conn.execute(
+                'UPDATE outsourcing_material SET loss_qty = ? WHERE id = ?',
+                (loss_qty, int(row['id'])),
+            )
+
+        if new_received >= order_qty - 1e-9:
+            new_status = '已完工'
+            conn.execute(
+                "UPDATE outsourcing_order SET status = '已完工', "
+                'completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP), '
+                'updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                (parsed_id,),
+            )
+        else:
+            new_status = '部分完工'
+            conn.execute(
+                "UPDATE outsourcing_order SET status = '部分完工', "
+                'updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                (parsed_id,),
+            )
+
+        from .demand import refresh_demand_reservations
+        refresh_demand_reservations(conn)
+
+        log_audit(conn, actor, 'outsourcing_order', parsed_id, 'receive', {
+            'out_no': out_no,
+            'receipt_id': receipt_id,
+            'qty': qty_value,
+            'lot_id': finished_lot_id,
+            'lot_no': lot_no,
+            'status': new_status,
+        })
+        return {
+            'status': new_status,
+            'receipt_id': receipt_id,
+            'lot_id': finished_lot_id,
+            'received_qty': float(new_received),
+        }
+
+
+def get_outsourcing_receipts(out_id) -> list[dict[str, Any]]:
+    """查询委外完工收货记录（倒序），含成品批次号与收货人名称。"""
+    parsed_id = _safe_id(out_id)
+    if parsed_id is None:
+        return []
+    conn = get_connection()
+    try:
+        rows = conn.execute('''
+            SELECT r.*, sl.lot_no, u.username AS received_by_name
+            FROM outsourcing_receipt r
+            LEFT JOIN stock_lot sl ON sl.id = r.lot_id
+            LEFT JOIN users u ON u.id = r.received_by
+            WHERE r.out_id = ?
+            ORDER BY r.id DESC
         ''', (parsed_id,)).fetchall()
     finally:
         conn.close()
