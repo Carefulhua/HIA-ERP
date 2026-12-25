@@ -1,5 +1,10 @@
 import json
+import sqlite3
+
+import pytest
+
 import models
+import models.db as db_module
 from models import log_audit, next_document_number, transaction
 
 
@@ -28,6 +33,30 @@ def test_connection_sets_busy_timeout(app):
     conn = models.get_connection()
     assert conn.execute('PRAGMA busy_timeout').fetchone()[0] == 5000
     conn.close()
+
+
+def test_transaction_closes_connection_when_begin_fails(monkeypatch):
+    class FakeConn:
+        def __init__(self):
+            self.closed = False
+            self.rolled_back = False
+
+        def execute(self, sql):
+            raise sqlite3.OperationalError('database is locked')
+
+        def rollback(self):
+            self.rolled_back = True
+
+        def close(self):
+            self.closed = True
+
+    fake = FakeConn()
+    monkeypatch.setattr(db_module, 'get_connection', lambda: fake)
+    with pytest.raises(sqlite3.OperationalError, match='database is locked'):
+        with db_module.transaction():
+            pass
+    assert fake.rolled_back
+    assert fake.closed
 
 
 def test_next_document_number_increments_per_type(app):

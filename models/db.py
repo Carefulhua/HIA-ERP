@@ -21,8 +21,8 @@ def get_connection():
 def transaction():
     """Open a write transaction (BEGIN IMMEDIATE); commit on success, rollback on error, always close."""
     conn = get_connection()
-    conn.execute('BEGIN IMMEDIATE')
     try:
+        conn.execute('BEGIN IMMEDIATE')
         yield conn
         conn.commit()
     except BaseException:
