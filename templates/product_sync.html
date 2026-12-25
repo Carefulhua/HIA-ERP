@@ -26,7 +26,7 @@
 
 {% if preview.skip_custom %}
 <div class="alert alert-warning">
-    <i class="bi bi-exclamation-triangle"></i> 以下产品 BOM 为自定义来源，将跳过同步（保留其现有自定义 BOM）：
+    <i class="bi bi-exclamation-triangle"></i> 以下产品 BOM 为自定义来源，将跳过自定义产品（保留其现有自定义 BOM）：
     <ul class="mb-0 mt-1">
         {% for item in preview.skip_custom %}
         <li>
