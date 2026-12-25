@@ -1,12 +1,18 @@
 from flask import Flask, redirect, url_for, render_template, session
-from config import Config
+from config import Config, load_secret_key
 import os
 
 
-def create_app():
+def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(__name__)
     app.config.from_object(Config)
-    app.secret_key = Config.SECRET_KEY
+    if test_config:
+        app.config.update(test_config)
+    if not app.config.get('SECRET_KEY'):
+        app.config['SECRET_KEY'] = load_secret_key(app.config.get('SECRET_KEY_FILE'))
+
+    # Keep model layer pointed at the active database
+    Config.DB_PATH = app.config['DB_PATH']
 
     # Ensure data directory exists
     os.makedirs(os.path.dirname(Config.DB_PATH), exist_ok=True)
