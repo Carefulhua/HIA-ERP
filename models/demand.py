@@ -393,8 +393,8 @@ def _in_transit_qty(conn, part_id: int, required_date: str) -> float:
     return float(row['qty']) if row else 0.0
 
 
-def get_shortages(order_id: int | None = None) -> list[dict[str, Any]]:
-    """已确认订单中未满足需求（缺口）列表；在途 PO 仅作提示不占预留。"""
+def _get_shortages(conn, order_id: int | None = None) -> list[dict[str, Any]]:
+    """在调用方连接内查询已确认订单未满足需求（缺口），不连接、不关闭。"""
     conditions = ["so.status = '已确认'"]
     params: list[Any] = []
     if order_id is not None:
@@ -403,72 +403,77 @@ def get_shortages(order_id: int | None = None) -> list[dict[str, Any]]:
             return []
         conditions.append('d.order_id = ?')
         params.append(parsed_id)
+    rows = conn.execute(
+        f'''
+        SELECT d.id AS demand_id, d.order_id, so.order_no, so.customer_id,
+               c.name AS customer_name, d.order_line_id,
+               sol.product_part_id,
+               pp.internal_pn AS product_internal_pn,
+               pp.part_number AS product_part_number,
+               pp.description AS product_description,
+               d.part_id, p.internal_pn, p.part_number, p.description,
+               p.unit, p.item_type, d.level, d.path, d.required_date,
+               d.qty AS required_qty, d.fulfilled_qty,
+               COALESCE((
+                   SELECT SUM(r.qty) FROM reservation r
+                   WHERE r.demand_id = d.id AND r.status = 'active'
+               ), 0) AS reserved_qty
+        FROM demand d
+        JOIN sales_order so ON so.id = d.order_id
+        LEFT JOIN customer c ON c.id = so.customer_id
+        JOIN sales_order_line sol ON sol.id = d.order_line_id
+        JOIN part pp ON pp.id = sol.product_part_id
+        JOIN part p ON p.id = d.part_id
+        WHERE {' AND '.join(conditions)}
+        ORDER BY d.order_id, d.id
+        ''',
+        params,
+    ).fetchall()
+    shortages: list[dict[str, Any]] = []
+    for row in rows:
+        required = float(row['required_qty'])
+        fulfilled = float(row['fulfilled_qty'])
+        reserved = float(row['reserved_qty'])
+        gap = max(0.0, required - fulfilled - reserved)
+        if gap <= _QTY_EPSILON:
+            continue
+        required_date = row['required_date'] or ''
+        in_transit = _in_transit_qty(conn, int(row['part_id']),
+                                     required_date)
+        shortages.append({
+            'demand_id': int(row['demand_id']),
+            'order_id': int(row['order_id']),
+            'order_no': row['order_no'],
+            'customer_id': row['customer_id'],
+            'customer_name': row['customer_name'],
+            'order_line_id': int(row['order_line_id']),
+            'product_part_id': int(row['product_part_id']),
+            'product_internal_pn': row['product_internal_pn'],
+            'product_part_number': row['product_part_number'],
+            'product_description': row['product_description'],
+            'part_id': int(row['part_id']),
+            'internal_pn': row['internal_pn'],
+            'part_number': row['part_number'],
+            'description': row['description'],
+            'unit': row['unit'],
+            'item_type': row['item_type'],
+            'level': int(row['level']) if row['level'] is not None else 0,
+            'path': row['path'] or '',
+            'required_date': required_date,
+            'required_qty': required,
+            'fulfilled_qty': fulfilled,
+            'reserved_qty': reserved,
+            'gap_qty': gap,
+            'in_transit_qty': in_transit,
+            'suggested_qty': gap,
+        })
+    return shortages
+
+
+def get_shortages(order_id: int | None = None) -> list[dict[str, Any]]:
+    """已确认订单中未满足需求（缺口）列表；在途 PO 仅作提示不占预留。"""
     conn = get_connection()
     try:
-        rows = conn.execute(
-            f'''
-            SELECT d.id AS demand_id, d.order_id, so.order_no, so.customer_id,
-                   c.name AS customer_name, d.order_line_id,
-                   sol.product_part_id,
-                   pp.internal_pn AS product_internal_pn,
-                   pp.part_number AS product_part_number,
-                   pp.description AS product_description,
-                   d.part_id, p.internal_pn, p.part_number, p.description,
-                   p.unit, p.item_type, d.level, d.path, d.required_date,
-                   d.qty AS required_qty, d.fulfilled_qty,
-                   COALESCE((
-                       SELECT SUM(r.qty) FROM reservation r
-                       WHERE r.demand_id = d.id AND r.status = 'active'
-                   ), 0) AS reserved_qty
-            FROM demand d
-            JOIN sales_order so ON so.id = d.order_id
-            LEFT JOIN customer c ON c.id = so.customer_id
-            JOIN sales_order_line sol ON sol.id = d.order_line_id
-            JOIN part pp ON pp.id = sol.product_part_id
-            JOIN part p ON p.id = d.part_id
-            WHERE {' AND '.join(conditions)}
-            ORDER BY d.order_id, d.id
-            ''',
-            params,
-        ).fetchall()
-        shortages: list[dict[str, Any]] = []
-        for row in rows:
-            required = float(row['required_qty'])
-            fulfilled = float(row['fulfilled_qty'])
-            reserved = float(row['reserved_qty'])
-            gap = max(0.0, required - fulfilled - reserved)
-            if gap <= _QTY_EPSILON:
-                continue
-            required_date = row['required_date'] or ''
-            in_transit = _in_transit_qty(conn, int(row['part_id']),
-                                         required_date)
-            shortages.append({
-                'demand_id': int(row['demand_id']),
-                'order_id': int(row['order_id']),
-                'order_no': row['order_no'],
-                'customer_id': row['customer_id'],
-                'customer_name': row['customer_name'],
-                'order_line_id': int(row['order_line_id']),
-                'product_part_id': int(row['product_part_id']),
-                'product_internal_pn': row['product_internal_pn'],
-                'product_part_number': row['product_part_number'],
-                'product_description': row['product_description'],
-                'part_id': int(row['part_id']),
-                'internal_pn': row['internal_pn'],
-                'part_number': row['part_number'],
-                'description': row['description'],
-                'unit': row['unit'],
-                'item_type': row['item_type'],
-                'level': int(row['level']) if row['level'] is not None else 0,
-                'path': row['path'] or '',
-                'required_date': required_date,
-                'required_qty': required,
-                'fulfilled_qty': fulfilled,
-                'reserved_qty': reserved,
-                'gap_qty': gap,
-                'in_transit_qty': in_transit,
-                'suggested_qty': gap,
-            })
+        return _get_shortages(conn, order_id)
     finally:
         conn.close()
-    return shortages

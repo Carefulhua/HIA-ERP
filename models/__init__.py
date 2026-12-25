@@ -24,3 +24,4 @@ from .products import *
 from .customers import *
 from .demand import *
 from .orders import *
+from .planning import *
