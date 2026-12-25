@@ -215,12 +215,58 @@ def create_order_demands(conn, order_id: int) -> dict[str, int]:
     }
 
 
+def _reconcile_over_reserved_lots(conn) -> None:
+    """将超占批次的 active 预留裁减到不超过批次数量。
+
+    超占部分按预留 id 从新到旧释放：整行释放（status → released）优先，
+    最后一行差额部分减量；仅调整 reservation，不碰 stock_lot/stock_move。
+    """
+    rows = conn.execute(
+        '''
+        SELECT sl.id AS lot_id, sl.qty AS lot_qty,
+               SUM(r.qty) AS reserved_qty
+        FROM stock_lot sl
+        JOIN reservation r ON r.lot_id = sl.id AND r.status = 'active'
+        GROUP BY sl.id
+        ORDER BY sl.id
+        '''
+    ).fetchall()
+    for row in rows:
+        lot_qty = max(0.0, float(row['lot_qty']))
+        excess = float(row['reserved_qty']) - lot_qty
+        if excess <= _QTY_EPSILON:
+            continue
+        active_rows = conn.execute(
+            "SELECT id, qty FROM reservation "
+            "WHERE lot_id = ? AND status = 'active' ORDER BY id DESC",
+            (int(row['lot_id']),),
+        ).fetchall()
+        for res in active_rows:
+            if excess <= _QTY_EPSILON:
+                break
+            res_qty = float(res['qty'])
+            if res_qty <= excess + _QTY_EPSILON:
+                conn.execute(
+                    "UPDATE reservation SET status = 'released' WHERE id = ?",
+                    (int(res['id']),),
+                )
+                excess -= res_qty
+            else:
+                conn.execute(
+                    'UPDATE reservation SET qty = ? WHERE id = ?',
+                    (res_qty - excess, int(res['id'])),
+                )
+                excess = 0.0
+
+
 def refresh_demand_reservations(conn) -> float:
     """在调用方事务内为已确认/生产中订单的叶子需求补足 active 预留。
 
-    仅为未满足缺口按主仓批次 FIFO 新增预留（不新增 demand、不改
+    先裁减超占批次的多余 active 预留（库存被扣减后保持每批次预留不超批次
+    数量），再仅为未满足缺口按主仓批次 FIFO 新增预留（不新增 demand、不改
     fulfilled、不改 part.stock_qty、不写审计），返回本次新增预留总量。
     """
+    _reconcile_over_reserved_lots(conn)
     rows = conn.execute(
         '''
         SELECT d.id, d.part_id, d.qty, d.fulfilled_qty,

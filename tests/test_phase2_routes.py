@@ -1,3 +1,5 @@
+import re
+
 import models
 
 
@@ -164,3 +166,83 @@ def test_out_of_range_and_malformed_ids_never_500(app, client, make_part, make_u
 
     assert len(models.get_sales_orders()) == 1
     assert models.get_sales_order(oid)['customer_id'] == cid
+
+
+def _input_tag(html, name):
+    match = re.search(
+        r'<input[^>]*name="' + re.escape(name) + r'"[^>]*>', html, re.S
+    )
+    assert match, f'input {name} not found'
+    return match.group(0)
+
+
+def test_order_form_blank_defaults_and_blank_row_skip(
+        app, client, make_part, make_user, login):
+    _login_admin(make_user, login)
+    fg = make_part('FG-B', item_type='成品')
+    cid = models.create_customer('客户B')
+    html = client.get('/orders/new').get_data(as_text=True)
+    assert 'value=""' in _input_tag(html, 'qty[]')
+    assert 'value=""' in _input_tag(html, 'unit_price[]')
+    assert 'value="0"' not in _input_tag(html, 'unit_price[]')
+    assert 'value="1"' not in _input_tag(html, 'qty[]')
+
+    resp = client.post('/orders/new', data={
+        'customer_id': str(cid), 'customer_po_no': '',
+        'order_date': '2026-12-01', 'due_date': '', 'notes': '',
+        'product_part_id[]': [''], 'qty[]': [''], 'unit_price[]': [''],
+        'line_due_date[]': [''], 'line_notes[]': [''],
+    }, follow_redirects=True)
+    assert resp.status_code == 200
+    page = resp.get_data(as_text=True)
+    assert '订单至少需要一行产品' in page and '第 1 行' not in page
+    assert models.get_sales_orders() == []
+
+    resp = client.post('/orders/new', data={
+        'customer_id': str(cid), 'customer_po_no': 'BLANK-OK',
+        'order_date': '2026-12-01', 'due_date': '', 'notes': '',
+        'product_part_id[]': [str(fg)], 'qty[]': ['2'], 'unit_price[]': ['0'],
+        'line_due_date[]': [''], 'line_notes[]': [''],
+    })
+    assert resp.status_code == 302
+    oid = models.get_sales_orders(search='BLANK-OK')[0]['id']
+    edit_html = client.get(f'/orders/{oid}/edit').get_data(as_text=True)
+    assert 'value="2.0"' in _input_tag(edit_html, 'qty[]')
+    assert 'value="0.0"' in _input_tag(edit_html, 'unit_price[]')
+
+
+def test_orders_list_date_filters(app, client, make_part, make_user, login):
+    _login_admin(make_user, login)
+    fg = make_part('FG-D', item_type='成品')
+    cid = models.create_customer('客户D')
+    models.create_sales_order(cid, [
+        {'product_part_id': fg, 'qty': 1},
+    ], customer_po_no='DATE-A', order_date='2026-11-01')
+    models.create_sales_order(cid, [
+        {'product_part_id': fg, 'qty': 1},
+    ], customer_po_no='DATE-B', order_date='2026-12-15')
+
+    page = client.get(
+        '/orders?date_from=2026-12-01&date_to=2026-12-31'
+    ).get_data(as_text=True)
+    assert 'DATE-B' in page and 'DATE-A' not in page
+    assert 'name="date_from"' in page and 'name="date_to"' in page
+    assert 'value="2026-12-01"' in page and 'value="2026-12-31"' in page
+
+    page = client.get(
+        '/orders?date_from=2026-11-01&date_to=2026-11-30'
+    ).get_data(as_text=True)
+    assert 'DATE-A' in page and 'DATE-B' not in page
+
+    resp = client.get('/orders?date_from=not-a-date&date_to=9999-99-99')
+    assert resp.status_code == 200
+    page = resp.get_data(as_text=True)
+    assert 'DATE-A' in page and 'DATE-B' in page
+
+    assert [o['customer_po_no'] for o in models.get_sales_orders(
+        date_from='2026-12-01'
+    )] == ['DATE-B']
+    assert [o['customer_po_no'] for o in models.get_sales_orders(
+        date_to='2026-11-30'
+    )] == ['DATE-A']
+    assert len(models.get_sales_orders(date_from='', date_to=None)) == 2

@@ -312,6 +312,8 @@ def receive_po(po_id: int, receipts: dict[int, float], user_id: int) -> dict[str
             'UPDATE purchase_order SET status = ?, updated_at = ? WHERE id = ?',
             (new_status, datetime.now().isoformat(), po_id),
         )
+        from .demand import refresh_demand_reservations
+        refresh_demand_reservations(conn)
         log_audit(conn, user_id, 'purchase_order', po_id, 'receive', {
             'receipts': {str(item_id): amt for item_id, amt in parsed.items()},
             'status': new_status,

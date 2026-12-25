@@ -60,3 +60,39 @@ def test_order_validation_is_atomic(app, make_part):
     conn = models.get_connection()
     assert conn.execute('SELECT COUNT(*) FROM sales_order_line').fetchone()[0] == 0
     conn.close()
+
+
+def test_created_by_and_audit_user_are_validated_as_signed_64bit(app, make_part):
+    pid = _product(make_part)
+    cid = models.create_customer('客户V')
+    bad_users = (2 ** 63, -(2 ** 63) - 1, '9' * 100, 'abc', True)
+    for bad in bad_users:
+        with pytest.raises(ValueError, match='创建人ID无效'):
+            models.create_sales_order(cid, [
+                {'product_part_id': pid, 'qty': 1},
+            ], created_by=bad)
+    assert models.get_sales_orders() == []
+    conn = models.get_connection()
+    assert conn.execute('SELECT COUNT(*) FROM sales_order_line').fetchone()[0] == 0
+    conn.close()
+
+    oid, _ = models.create_sales_order(cid, [
+        {'product_part_id': pid, 'qty': 1},
+    ], created_by=None)
+    assert models.get_sales_order(oid)['created_by'] is None
+    for bad in bad_users:
+        with pytest.raises(ValueError, match='用户ID无效'):
+            models.update_sales_order(oid, cid, [
+                {'product_part_id': pid, 'qty': 2},
+            ], user_id=bad)
+        with pytest.raises(ValueError, match='用户ID无效'):
+            models.confirm_sales_order(oid, user_id=bad)
+        with pytest.raises(ValueError, match='用户ID无效'):
+            models.cancel_sales_order(oid, user_id=bad)
+    assert models.get_sales_order(oid)['status'] == '草稿'
+    assert models.get_sales_order_lines(oid)[0]['qty'] == 1.0
+    # 正常 int 仍可用
+    models.update_sales_order(oid, cid, [
+        {'product_part_id': pid, 'qty': 2},
+    ], user_id=1)
+    assert models.get_sales_order_lines(oid)[0]['qty'] == 2.0

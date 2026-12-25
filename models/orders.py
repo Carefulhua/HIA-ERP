@@ -51,6 +51,16 @@ def _parse_id(value: Any) -> int | None:
     return parsed
 
 
+def _validate_audit_user(value: Any, error_message: str) -> int | None:
+    """校验审计用户 ID：None 允许，其余须为有符号 64 位整数。"""
+    if value is None:
+        return None
+    parsed = _parse_id(value)
+    if parsed is None:
+        raise ValueError(error_message)
+    return parsed
+
+
 def _parse_finite_number(value: Any, error_message: str) -> float:
     """解析有限数值；拒绝 bool/None/空白/非数字/NaN/Inf。"""
     if isinstance(value, bool) or value is None:
@@ -152,6 +162,7 @@ def _insert_order_lines(conn, order_id: int, resolved_lines: list[dict[str, Any]
 def create_sales_order(customer_id, lines, customer_po_no='', order_date='',
                        due_date='', notes='', created_by=None) -> tuple[int, str]:
     """创建草稿销售订单（单事务）：校验客户与所有行后取号、写入并写审计。"""
+    parsed_created_by = _validate_audit_user(created_by, '创建人ID无效')
     with transaction() as conn:
         parsed_customer_id, resolved_lines = _validate_order_header_and_lines(
             conn, customer_id, lines
@@ -167,12 +178,12 @@ def create_sales_order(customer_id, lines, customer_po_no='', order_date='',
         ''', (
             order_no, parsed_customer_id, _clean_text(customer_po_no),
             order_date_text, _clean_text(due_date), _clean_text(notes),
-            created_by,
+            parsed_created_by,
         ))
         order_id = int(cursor.lastrowid)
         total_amount = _insert_order_lines(conn, order_id, resolved_lines)
 
-        log_audit(conn, created_by, 'sales_order', order_id, 'create', {
+        log_audit(conn, parsed_created_by, 'sales_order', order_id, 'create', {
             'order_no': order_no,
             'line_count': len(resolved_lines),
             'total_amount': total_amount,
@@ -187,6 +198,7 @@ def update_sales_order(order_id, customer_id, lines, customer_po_no='',
 
     已确认订单先释放旧预留、删除旧需求，再重新展开需求并重算预留。
     """
+    parsed_user_id = _validate_audit_user(user_id, '用户ID无效')
     with transaction() as conn:
         parsed_id = _parse_id(order_id)
         if parsed_id is None:
@@ -220,7 +232,7 @@ def update_sales_order(order_id, customer_id, lines, customer_po_no='',
                 'DELETE FROM sales_order_line WHERE order_id = ?', (parsed_id,)
             )
             total_amount = _insert_order_lines(conn, parsed_id, resolved_lines)
-            log_audit(conn, user_id, 'sales_order', parsed_id, 'update', {
+            log_audit(conn, parsed_user_id, 'sales_order', parsed_id, 'update', {
                 'line_count': len(resolved_lines),
                 'total_amount': total_amount,
             })
@@ -251,7 +263,7 @@ def update_sales_order(order_id, customer_id, lines, customer_po_no='',
         )
         _insert_order_lines(conn, parsed_id, resolved_lines)
         counts = create_order_demands(conn, parsed_id)
-        log_audit(conn, user_id, 'sales_order', parsed_id, 'update_reconfirm', {
+        log_audit(conn, parsed_user_id, 'sales_order', parsed_id, 'update_reconfirm', {
             'released_reservations': released_reservations,
             'demand_count': counts['demand_count'],
             'reservation_count': counts['reservation_count'],
@@ -265,6 +277,7 @@ def update_sales_order(order_id, customer_id, lines, customer_po_no='',
 
 def cancel_sales_order(order_id, user_id=None) -> None:
     """取消草稿/已确认订单（单事务）：释放预留、删除需求、置已取消并写审计。"""
+    parsed_user_id = _validate_audit_user(user_id, '用户ID无效')
     with transaction() as conn:
         parsed_id = _parse_id(order_id)
         if parsed_id is None:
@@ -292,7 +305,7 @@ def cancel_sales_order(order_id, user_id=None) -> None:
             "UPDATE sales_order SET status = '已取消', updated_at = ? WHERE id = ?",
             (datetime.now().isoformat(), parsed_id),
         )
-        log_audit(conn, user_id, 'sales_order', parsed_id, 'cancel', {
+        log_audit(conn, parsed_user_id, 'sales_order', parsed_id, 'cancel', {
             'from_status': status,
             'released_reservations': released_reservations,
         })
@@ -300,8 +313,10 @@ def cancel_sales_order(order_id, user_id=None) -> None:
 
 def get_sales_orders(status: str | None = None,
                      customer_id: int | None = None,
-                     search: str = '') -> list[dict[str, Any]]:
-    """销售订单列表（id 倒序），含客户名/行数/总金额，支持状态/客户/模糊搜索。"""
+                     search: str = '',
+                     date_from: str | None = None,
+                     date_to: str | None = None) -> list[dict[str, Any]]:
+    """销售订单列表（id 倒序），含客户名/行数/总金额，支持状态/客户/搜索/日期。"""
     conditions: list[str] = []
     params: list[Any] = []
     if status:
@@ -321,6 +336,14 @@ def get_sales_orders(status: str | None = None,
             "OR COALESCE(c.name, '') LIKE ?)"
         )
         params.extend([like, like, like])
+    date_from_text = _clean_text(date_from)
+    if date_from_text:
+        conditions.append('so.order_date >= ?')
+        params.append(date_from_text)
+    date_to_text = _clean_text(date_to)
+    if date_to_text:
+        conditions.append('so.order_date <= ?')
+        params.append(date_to_text)
     where_sql = (' WHERE ' + ' AND '.join(conditions)) if conditions else ''
     conn = get_connection()
     try:
@@ -384,6 +407,7 @@ def get_sales_order_lines(order_id: int) -> list[dict[str, Any]]:
 
 def confirm_sales_order(order_id: int, user_id: int | None = None) -> dict[str, Any]:
     """确认草稿销售订单（单事务）：净额展开需求、置已确认并写审计。"""
+    parsed_user_id = _validate_audit_user(user_id, '用户ID无效')
     with transaction() as conn:
         parsed_id = _parse_id(order_id)
         if parsed_id is None:
@@ -407,7 +431,7 @@ def confirm_sales_order(order_id: int, user_id: int | None = None) -> dict[str, 
             "UPDATE sales_order SET status = '已确认', updated_at = ? WHERE id = ?",
             (datetime.now().isoformat(), parsed_id),
         )
-        log_audit(conn, user_id, 'sales_order', parsed_id, 'confirm', {
+        log_audit(conn, parsed_user_id, 'sales_order', parsed_id, 'confirm', {
             'demand_count': counts['demand_count'],
             'reservation_count': counts['reservation_count'],
         })

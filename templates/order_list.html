@@ -30,6 +30,14 @@
                     {% endfor %}
                 </select>
             </div>
+            <div class="col-auto">
+                <input type="date" class="form-control form-control-sm" name="date_from"
+                       aria-label="下单日期起" title="下单日期（起）" value="{{ date_from }}">
+            </div>
+            <div class="col-auto">
+                <input type="date" class="form-control form-control-sm" name="date_to"
+                       aria-label="下单日期止" title="下单日期（止）" value="{{ date_to }}">
+            </div>
             <div class="col-auto flex-grow-1">
                 <input type="text" class="form-control form-control-sm" name="search"
                        placeholder="搜索订单号/客户订单号/客户名称..." value="{{ search }}">

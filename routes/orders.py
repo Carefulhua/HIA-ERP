@@ -41,6 +41,17 @@ def _parse_filter_id(raw):
     return value
 
 
+def _parse_filter_date(raw):
+    text = (raw or '').strip()
+    if not text:
+        return None
+    try:
+        parsed = date.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed.isoformat()
+
+
 def _parse_order_form():
     header = {
         'customer_id': request.form.get('customer_id', ''),
@@ -73,8 +84,11 @@ def list_orders():
     status = request.args.get('status', '').strip()
     customer_id = _parse_filter_id(request.args.get('customer_id'))
     search = request.args.get('search', '').strip()
+    date_from = _parse_filter_date(request.args.get('date_from'))
+    date_to = _parse_filter_date(request.args.get('date_to'))
     orders = models.get_sales_orders(
-        status=status or None, customer_id=customer_id, search=search
+        status=status or None, customer_id=customer_id, search=search,
+        date_from=date_from, date_to=date_to,
     )
     customers = models.get_customers(active_only=False)
     return render_template(
@@ -84,6 +98,8 @@ def list_orders():
         status=status,
         customer_id=customer_id,
         search=search,
+        date_from=date_from or '',
+        date_to=date_to or '',
         statuses=models.SALES_ORDER_STATUSES,
     )
 

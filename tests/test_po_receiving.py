@@ -85,3 +85,58 @@ def test_receive_po_requires_material_link(app, make_part, make_supplier):
     conn = models.get_connection()
     assert conn.execute('SELECT COUNT(*) FROM stock_lot').fetchone()[0] == 0
     conn.close()
+
+
+def test_receive_po_refreshes_demand_reservations_partial_full_and_idempotent(
+        app, make_part, make_supplier):
+    fg = make_part('FG-POR', item_type='成品')
+    leaf = make_part('R-POR')
+    models.add_product_bom_line(fg, 'R-POR', qty=1)
+    cid = models.create_customer('客户POR')
+    oid, _ = models.create_sales_order(cid, [
+        {'product_part_id': fg, 'qty': 5},
+    ])
+    models.confirm_sales_order(oid, user_id=1)
+    demand = models.get_order_demands(oid)[0]
+    assert demand['part_id'] == leaf
+    assert demand['qty'] == pytest.approx(5.0)
+    assert demand['reserved_qty'] == pytest.approx(0.0)
+    assert demand['open_qty'] == pytest.approx(5.0)
+    assert models.get_shortages(oid)[0]['gap_qty'] == pytest.approx(5.0)
+
+    sid = make_supplier('S-POR')
+    po_id, _ = models.create_po(sid, None, [
+        {'part_number': 'R-POR', 'quantity': 5, 'unit_price': 2},
+    ], created_by=1)
+    models.approve_po(po_id, 1)
+    item = models.get_po_items(po_id)[0]
+
+    result = models.receive_po(po_id, {item['id']: 2}, user_id=1)
+    assert result['status'] == '部分到货'
+    assert sum(lot['qty'] for lot in models.get_lots(part_id=leaf)) == pytest.approx(2.0)
+    demand = models.get_order_demands(oid)[0]
+    assert demand['reserved_qty'] == pytest.approx(2.0)
+    assert demand['open_qty'] == pytest.approx(3.0)
+    assert models.get_shortages(oid)[0]['gap_qty'] == pytest.approx(3.0)
+
+    result = models.receive_po(po_id, {item['id']: 3}, user_id=1)
+    assert result['status'] == '已完成'
+    assert models.get_po(po_id)['status'] == '已完成'
+    demand = models.get_order_demands(oid)[0]
+    assert demand['reserved_qty'] == pytest.approx(5.0)
+    assert demand['open_qty'] == pytest.approx(0.0)
+    assert models.get_shortages(oid) == []
+    assert models.get_sales_order_view(oid)['lines'][0]['kitting_status'] == '已齐套'
+
+    with models.transaction() as conn:
+        assert models.refresh_demand_reservations(conn) == pytest.approx(0.0)
+    assert models.get_order_demands(oid)[0]['reserved_qty'] == pytest.approx(5.0)
+    conn = models.get_connection()
+    active_total = conn.execute(
+        "SELECT COALESCE(SUM(r.qty), 0) FROM reservation r "
+        "JOIN demand d ON d.id = r.demand_id "
+        "WHERE d.part_id = ? AND r.status = 'active'",
+        (leaf,),
+    ).fetchone()[0]
+    conn.close()
+    assert float(active_total) == pytest.approx(5.0)
