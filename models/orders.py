@@ -1,0 +1,247 @@
+"""销售订单模型：草稿创建、校验与查询。"""
+
+import math
+from datetime import date
+from typing import Any
+
+from .audit import log_audit
+from .db import get_connection, transaction
+from .products import PRODUCT_ITEM_TYPES
+from .sequence import next_document_number
+
+SALES_ORDER_STATUSES = ['草稿', '已确认', '生产中', '部分发货', '已完成', '已取消']
+LINE_KITTING_STATUSES = ['待齐套', '部分齐套', '已齐套']
+
+_SQLITE_INT_MIN = -(2 ** 63)
+_SQLITE_INT_MAX = 2 ** 63 - 1
+
+__all__ = [
+    'SALES_ORDER_STATUSES',
+    'LINE_KITTING_STATUSES',
+    'create_sales_order',
+    'get_sales_orders',
+    'get_sales_order',
+    'get_sales_order_lines',
+]
+
+
+def _parse_id(value: Any) -> int | None:
+    """解析 SQLite 64 位范围内的整数 ID；非法类型/越界返回 None。"""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        parsed = value
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            parsed = int(text)
+        except ValueError:
+            return None
+    else:
+        return None
+    if not (_SQLITE_INT_MIN <= parsed <= _SQLITE_INT_MAX):
+        return None
+    return parsed
+
+
+def _parse_finite_number(value: Any, error_message: str) -> float:
+    """解析有限数值；拒绝 bool/None/空白/非数字/NaN/Inf。"""
+    if isinstance(value, bool) or value is None:
+        raise ValueError(error_message)
+    if isinstance(value, (int, float)):
+        result = float(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            raise ValueError(error_message)
+        try:
+            result = float(text)
+        except ValueError as exc:
+            raise ValueError(error_message) from exc
+    else:
+        raise ValueError(error_message)
+    if not math.isfinite(result):
+        raise ValueError(error_message)
+    return result
+
+
+def _clean_text(value: Any) -> str:
+    if value is None:
+        return ''
+    return str(value).strip()
+
+
+def _parse_order_lines(conn, lines) -> list[dict[str, Any]]:
+    if not lines or not isinstance(lines, (list, tuple)):
+        raise ValueError('订单至少需要一行产品')
+    resolved: list[dict[str, Any]] = []
+    for row_no, line in enumerate(lines, 1):
+        if not isinstance(line, dict):
+            raise ValueError(f'第 {row_no} 行：产品不存在或不是成品/半成品')
+        product_id = _parse_id(line.get('product_part_id'))
+        product = None
+        if product_id is not None:
+            product = conn.execute(
+                'SELECT id, item_type FROM part WHERE id = ?', (product_id,)
+            ).fetchone()
+        if not product or product['item_type'] not in PRODUCT_ITEM_TYPES:
+            raise ValueError(f'第 {row_no} 行：产品不存在或不是成品/半成品')
+
+        qty_error = f'第 {row_no} 行：数量必须大于0'
+        qty = _parse_finite_number(line.get('qty'), qty_error)
+        if qty <= 0:
+            raise ValueError(qty_error)
+
+        price_error = f'第 {row_no} 行：单价格式错误'
+        raw_price = line.get('unit_price')
+        if raw_price is None or (isinstance(raw_price, str) and not raw_price.strip()):
+            raw_price = 0.0
+        unit_price = _parse_finite_number(raw_price, price_error)
+        if unit_price < 0:
+            raise ValueError(f'第 {row_no} 行：单价不能为负数')
+
+        resolved.append({
+            'product_part_id': int(product['id']),
+            'qty': qty,
+            'unit_price': unit_price,
+            'amount': qty * unit_price,
+            'due_date': _clean_text(line.get('due_date')),
+            'notes': _clean_text(line.get('notes')),
+        })
+    return resolved
+
+
+def create_sales_order(customer_id, lines, customer_po_no='', order_date='',
+                       due_date='', notes='', created_by=None) -> tuple[int, str]:
+    """创建草稿销售订单（单事务）：校验客户与所有行后取号、写入并写审计。"""
+    with transaction() as conn:
+        parsed_customer_id = _parse_id(customer_id)
+        customer = None
+        if parsed_customer_id is not None:
+            customer = conn.execute(
+                'SELECT id FROM customer WHERE id = ?', (parsed_customer_id,)
+            ).fetchone()
+        if not customer:
+            raise ValueError('客户不存在')
+
+        resolved_lines = _parse_order_lines(conn, lines)
+
+        order_date_text = _clean_text(order_date) or date.today().isoformat()
+        order_no = next_document_number(conn, 'sales_order', 'SO')
+        cursor = conn.execute('''
+            INSERT INTO sales_order (
+                order_no, customer_id, customer_po_no, order_date, due_date,
+                status, notes, created_by
+            ) VALUES (?, ?, ?, ?, ?, '草稿', ?, ?)
+        ''', (
+            order_no, parsed_customer_id, _clean_text(customer_po_no),
+            order_date_text, _clean_text(due_date), _clean_text(notes),
+            created_by,
+        ))
+        order_id = int(cursor.lastrowid)
+
+        total_amount = 0.0
+        for line in resolved_lines:
+            conn.execute('''
+                INSERT INTO sales_order_line (
+                    order_id, product_part_id, qty, unit_price, amount,
+                    due_date, shipped_qty, status, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, 0.0, '待齐套', ?)
+            ''', (
+                order_id, line['product_part_id'], line['qty'], line['unit_price'],
+                line['amount'], line['due_date'], line['notes'],
+            ))
+            total_amount += line['amount']
+
+        log_audit(conn, created_by, 'sales_order', order_id, 'create', {
+            'order_no': order_no,
+            'line_count': len(resolved_lines),
+            'total_amount': total_amount,
+        })
+        return order_id, order_no
+
+
+def get_sales_orders(status: str | None = None,
+                     customer_id: int | None = None,
+                     search: str = '') -> list[dict[str, Any]]:
+    """销售订单列表（id 倒序），含客户名/行数/总金额，支持状态/客户/模糊搜索。"""
+    conditions: list[str] = []
+    params: list[Any] = []
+    if status:
+        conditions.append('so.status = ?')
+        params.append(status)
+    if customer_id is not None:
+        parsed_customer_id = _parse_id(customer_id)
+        if parsed_customer_id is None:
+            return []
+        conditions.append('so.customer_id = ?')
+        params.append(parsed_customer_id)
+    search_text = (search or '').strip()
+    if search_text:
+        like = f'%{search_text}%'
+        conditions.append(
+            "(so.order_no LIKE ? OR COALESCE(so.customer_po_no, '') LIKE ? "
+            "OR COALESCE(c.name, '') LIKE ?)"
+        )
+        params.extend([like, like, like])
+    where_sql = (' WHERE ' + ' AND '.join(conditions)) if conditions else ''
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            f'''
+            SELECT so.*, c.name AS customer_name,
+                   (SELECT COUNT(*) FROM sales_order_line l
+                    WHERE l.order_id = so.id) AS line_count,
+                   (SELECT COALESCE(SUM(l.amount), 0) FROM sales_order_line l
+                    WHERE l.order_id = so.id) AS order_amount
+            FROM sales_order so
+            LEFT JOIN customer c ON so.customer_id = c.id
+            {where_sql}
+            ORDER BY so.id DESC
+            ''',
+            params,
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(row) for row in rows]
+
+
+def get_sales_order(order_id: int) -> dict[str, Any] | None:
+    """按 id 取销售订单（含客户名）；不存在或 id 越界返回 None。"""
+    parsed_id = _parse_id(order_id)
+    if parsed_id is None:
+        return None
+    conn = get_connection()
+    try:
+        row = conn.execute('''
+            SELECT so.*, c.name AS customer_name
+            FROM sales_order so
+            LEFT JOIN customer c ON so.customer_id = c.id
+            WHERE so.id = ?
+        ''', (parsed_id,)).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def get_sales_order_lines(order_id: int) -> list[dict[str, Any]]:
+    """取销售订单明细（join 产品主档），按 id 排序；不存在或越界返回 []。"""
+    parsed_id = _parse_id(order_id)
+    if parsed_id is None:
+        return []
+    conn = get_connection()
+    try:
+        rows = conn.execute('''
+            SELECT l.id, l.order_id, l.product_part_id, l.qty, l.unit_price,
+                   l.amount, l.due_date, l.shipped_qty, l.status, l.notes,
+                   p.internal_pn, p.part_number, p.description, p.unit, p.item_type
+            FROM sales_order_line l
+            JOIN part p ON p.id = l.product_part_id
+            WHERE l.order_id = ?
+            ORDER BY l.id
+        ''', (parsed_id,)).fetchall()
+    finally:
+        conn.close()
+    return [dict(row) for row in rows]
