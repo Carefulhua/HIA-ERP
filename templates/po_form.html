@@ -58,7 +58,7 @@
                 <table class="table table-bordered" id="itemsTable">
                     <thead>
                         <tr>
-                            <th style="width:25%;">名称</th>
+                            <th style="width:25%;">料号/内部料号</th>
                             <th style="width:25%;">描述</th>
                             <th style="width:12%;">数量</th>
                             <th style="width:15%;">单价</th>
@@ -68,7 +68,7 @@
                     </thead>
                     <tbody>
                         <tr>
-                            <td><input type="text" class="form-control form-control-sm" name="part_number[]" placeholder="名称" required></td>
+                            <td><input type="text" class="form-control form-control-sm" name="part_number[]" placeholder="料号/内部料号" required></td>
                             <td><input type="text" class="form-control form-control-sm" name="description[]" placeholder="描述"></td>
                             <td><input type="number" class="form-control form-control-sm qty" name="quantity[]" value="1" min="1" oninput="calcRow(this)"></td>
                             <td><input type="number" class="form-control form-control-sm price" name="unit_price[]" value="0" step="0.0001" min="0" oninput="calcRow(this)"></td>

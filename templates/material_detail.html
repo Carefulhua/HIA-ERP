@@ -131,8 +131,9 @@
                             </select>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label">库存</label>
-                            <input type="number" class="form-control form-control-sm" name="stock_qty" value="{{ material.stock_qty or 0 }}">
+                            <label class="form-label">库存数量</label>
+                            <div class="form-control form-control-sm bg-light">{{ material.stock_qty or 0 }}</div>
+                            <div class="form-text">库存数量由库存流水维护</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">单价</label>

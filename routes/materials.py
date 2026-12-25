@@ -246,7 +246,7 @@ def update_material(material_id):
         v = (request.form.get(key) or '').strip()
         if v != (str(material.get(key)) if material.get(key) is not None else ''):
             fields[key] = v
-    for key in ('stock_qty', 'moq', 'lead_time_days'):
+    for key in ('moq', 'lead_time_days'):
         v = request.form.get(key, '').strip()
         if v == '':
             continue

@@ -2,8 +2,8 @@ import json
 import os
 import uuid
 from datetime import datetime, date
-from flask import Blueprint, render_template, request, redirect, url_for, flash
-from routes.auth import login_required
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, session
+from routes.auth import login_required, can_approve
 import models
 from openpyxl import load_workbook
 
@@ -40,17 +40,19 @@ def create_po():
         quantities = request.form.getlist('quantity[]')
         unit_prices = request.form.getlist('unit_price[]')
         descriptions = request.form.getlist('description[]')
-        material_ids = request.form.getlist('material_id[]')
 
         for i in range(len(part_numbers)):
-            qty = int(quantities[i]) if i < len(quantities) else 1
-            price = float(unit_prices[i]) if i < len(unit_prices) else 0
+            pn = part_numbers[i].strip()
+            desc = descriptions[i].strip() if i < len(descriptions) else ''
+            qty = quantities[i].strip() if i < len(quantities) else ''
+            price = unit_prices[i].strip() if i < len(unit_prices) else ''
+            if not pn and not desc and not qty and not price:
+                continue
             items.append({
-                'part_number': part_numbers[i],
-                'description': descriptions[i] if i < len(descriptions) else '',
-                'quantity': qty,
-                'unit_price': price,
-                'material_id': int(material_ids[i]) if i < len(material_ids) and material_ids[i] else None,
+                'part_number': pn,
+                'description': desc,
+                'quantity': qty if qty != '' else 1,
+                'unit_price': price if price != '' else 0,
             })
 
         if not items:
@@ -60,14 +62,19 @@ def create_po():
         ordered_at = request.form.get('ordered_at') or datetime.now().strftime('%Y-%m-%d')
         expected_at = request.form.get('expected_at') or None
 
-        po_id, order_number = models.create_po(
-            supplier_id=int(request.form['supplier_id']),
-            project_id=int(request.form['project_id']) if request.form.get('project_id') else None,
-            items=items,
-            notes=request.form.get('notes', ''),
-            ordered_at=ordered_at,
-            expected_at=expected_at,
-        )
+        try:
+            po_id, order_number = models.create_po(
+                supplier_id=int(request.form['supplier_id']),
+                project_id=int(request.form['project_id']) if request.form.get('project_id') else None,
+                items=items,
+                notes=request.form.get('notes', ''),
+                ordered_at=ordered_at,
+                expected_at=expected_at,
+                created_by=session.get('user_id'),
+            )
+        except ValueError as e:
+            flash(str(e), 'error')
+            return redirect(url_for('po.create_po'))
         flash(f'采购订单 {order_number} 已创建', 'success')
         return redirect(url_for('po.po_detail', id=po_id))
 
@@ -85,20 +92,36 @@ def po_detail(id):
         flash('采购订单不存在', 'error')
         return redirect(url_for('po.list_pos'))
     items = models.get_po_items(id)
-    return render_template('po_detail.html', po=po, items=items, statuses=models.PO_STATUSES)
+    return render_template('po_detail.html', po=po, items=items)
 
 
-@po_bp.route('/purchase-orders/<int:id>/status', methods=['POST'])
+@po_bp.route('/purchase-orders/<int:id>/approve', methods=['POST'])
 @login_required
-def update_po_status(id):
-    po = models.get_po(id)
-    if not po:
-        flash('采购订单不存在', 'error')
-        return redirect(url_for('po.list_pos'))
-    new_status = request.form.get('status', '')
-    if new_status in models.PO_STATUSES:
-        models.update_po_status(id, new_status)
-        flash(f'订单 {po["order_number"]} 状态已更新为 {new_status}', 'success')
+def approve_po(id):
+    user = models.get_user(session['user_id'])
+    if not can_approve(user):
+        abort(403)
+    try:
+        models.approve_po(id, session['user_id'])
+    except ValueError as e:
+        flash(str(e), 'error')
+    else:
+        flash('审批通过，订单已下单', 'success')
+    return redirect(url_for('po.po_detail', id=id))
+
+
+@po_bp.route('/purchase-orders/<int:id>/cancel', methods=['POST'])
+@login_required
+def cancel_po(id):
+    user = models.get_user(session['user_id'])
+    if not can_approve(user):
+        abort(403)
+    try:
+        models.cancel_po(id, session['user_id'])
+    except ValueError as e:
+        flash(str(e), 'error')
+    else:
+        flash('采购订单已取消', 'success')
     return redirect(url_for('po.po_detail', id=id))
 
 
@@ -111,37 +134,25 @@ def receive_items(id):
         return redirect(url_for('po.list_pos'))
 
     items = models.get_po_items(id)
-    item_qtys = request.form.getlist('item_qty[]')
-    all_received = True
+    receipts = {}
+    for item in items:
+        raw = request.form.get(f'item_qty_{item["id"]}')
+        if raw is None or not raw.strip():
+            continue
+        try:
+            qty = float(raw.strip())
+        except ValueError:
+            flash('收货数量格式错误', 'error')
+            return redirect(url_for('po.po_detail', id=id))
+        if qty > 0:
+            receipts[item['id']] = qty
 
-    for i, item in enumerate(items):
-        if i < len(item_qtys) and item_qtys[i]:
-            new_received = int(item_qtys[i])
-            if new_received > item['quantity'] - item['received_qty']:
-                new_received = item['quantity'] - item['received_qty']
-            if new_received > 0:
-                models.update_po_item_received(item['id'], item['received_qty'] + new_received)
-                mat = models.get_material_by_part_number(po.get('project_id'), item['part_number'])
-                if mat:
-                    old_stock = mat['stock_qty'] or 0
-                    new_stock = old_stock + new_received
-                    models.update_material(mat['id'], {'stock_qty': new_stock})
-                    models.add_inventory_log(
-                        material_id=mat['id'],
-                        project_id=po['project_id'],
-                        change_qty=new_received,
-                        balance_before=old_stock,
-                        balance_after=new_stock,
-                        log_type='采购入库',
-                        reference=po['order_number'],
-                    )
-
-        if item['received_qty'] < item['quantity']:
-            all_received = False
-
-    new_status = '已完成' if all_received else '部分到货'
-    models.update_po_status(id, new_status)
-    flash(f'收货成功，订单状态: {new_status}', 'success')
+    try:
+        result = models.receive_po(id, receipts, session['user_id'])
+    except ValueError as e:
+        flash(str(e), 'error')
+    else:
+        flash(f'收货成功，订单状态: {result["status"]}', 'success')
     return redirect(url_for('po.po_detail', id=id))
 
 
@@ -190,6 +201,7 @@ def _parse_po_excel(filepath):
         for i, key in enumerate(norm_headers):
             if key:
                 row[key] = vals[i]
+        row['_row'] = r
         rows.append(row)
     wb.close()
     return rows
@@ -209,6 +221,7 @@ def import_po():
             return redirect(url_for('po.import_po'))
 
         os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+        filename = file.filename
         saved_name = f'po_import_{uuid.uuid4().hex}.xlsx'
         saved_path = os.path.join(UPLOAD_FOLDER, saved_name)
         file.save(saved_path)
@@ -232,9 +245,22 @@ def import_po():
         created_pos = []
         errors = []
 
+        valid_rows = []
+        for row in raw_rows:
+            pn = (row.get('part_number') or '').strip()
+            try:
+                part = models.resolve_po_part(pn)
+            except ValueError:
+                part = None
+            if part is None:
+                errors.append(f'第{row["_row"]}行 料号 {pn or "(空)"} 未匹配到物料主档')
+                continue
+            row['material_id'] = part['id']
+            valid_rows.append(row)
+
         # Group rows by supplier + project + ordered_at to create POs
         groups = {}
-        for row in raw_rows:
+        for row in valid_rows:
             supplier_name = row.get('supplier_name', '').strip()
             project_name = row.get('project_name', '').strip()
             ordered_at = row.get('ordered_at', '').strip() or datetime.now().strftime('%Y-%m-%d')
@@ -272,7 +298,7 @@ def import_po():
                     'quantity': qty,
                     'unit_price': price,
                     'notes': row.get('notes', ''),
-                    'material_id': None,
+                    'material_id': row.get('material_id'),
                 })
 
             notes = group['items'][0].get('notes', '') if group['items'] else ''
@@ -284,6 +310,9 @@ def import_po():
                     notes=notes,
                     ordered_at=ordered_at,
                     expected_at=group['expected_at'],
+                    created_by=session.get('user_id'),
+                    source_type='excel',
+                    source_ref=filename,
                 )
                 created_pos.append({
                     'order_number': order_number,

@@ -31,6 +31,10 @@
                     <tr><th>下单日期</th><td>{{ po.ordered_at[:10] if po.ordered_at else '-' }}</td></tr>
                     <tr><th>预计交期</th><td>{{ po.expected_at[:10] if po.expected_at else '-' }}</td></tr>
                     <tr><th>备注</th><td>{{ po.notes or '-' }}</td></tr>
+                    <tr><th>来源类型</th><td>{{ po.source_type or '-' }}</td></tr>
+                    <tr><th>来源单据</th><td>{{ po.source_ref or '-' }}</td></tr>
+                    <tr><th>审批人</th><td>{{ po.approved_by_name or '-' }}</td></tr>
+                    <tr><th>审批时间</th><td>{{ po.approved_at[:19]|replace('T', ' ') if po.approved_at else '-' }}</td></tr>
                 </table>
             </div>
         </div>
@@ -39,17 +43,40 @@
         <div class="card mb-3">
             <div class="card-header">状态管理</div>
             <div class="card-body">
-                <form method="POST" action="{{ url_for('po.update_po_status', id=po.id) }}" class="mb-2">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <div class="input-group">
-                        <select class="form-select" name="status">
-                            {% for s in statuses %}
-                            <option value="{{ s }}" {{ 'selected' if po.status == s }}>{{ s }}</option>
-                            {% endfor %}
-                        </select>
-                        <button type="submit" class="btn btn-outline-primary">更新状态</button>
+                {% set can_approve = current_user and current_user.role in ('admin', 'approver') %}
+                {% if po.status == '待审批' %}
+                    {% if can_approve %}
+                    <div class="d-flex gap-2">
+                        <form method="POST" action="{{ url_for('po.approve_po', id=po.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-success">
+                                <i class="bi bi-check-lg"></i> 审批通过
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ url_for('po.cancel_po', id=po.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline-danger">
+                                <i class="bi bi-x-lg"></i> 取消订单
+                            </button>
+                        </form>
                     </div>
-                </form>
+                    {% else %}
+                    <span class="text-muted">待审批，仅 admin 或 approver 可操作</span>
+                    {% endif %}
+                {% elif po.status in ('已下单', '部分到货') %}
+                    {% if can_approve %}
+                    <form method="POST" action="{{ url_for('po.cancel_po', id=po.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-outline-danger">
+                            <i class="bi bi-x-lg"></i> 取消订单
+                        </button>
+                    </form>
+                    {% else %}
+                    <span class="text-muted">当前状态：{{ po.status }}</span>
+                    {% endif %}
+                {% else %}
+                <span class="text-muted">当前状态：{{ po.status }}，无可执行操作</span>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -60,6 +87,12 @@
         <span>物料清单</span>
         <span class="text-muted">总计: <strong>¥{{ '%.2f'|format(po.total_amount or 0) }}</strong></span>
     </div>
+    {% if items %}
+    {% set show_receive = po.status in ('已下单', '部分到货') %}
+    {% if show_receive %}
+    <form method="POST" action="{{ url_for('po.receive_items', id=po.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% endif %}
     <div class="table-responsive">
         <table class="table table-hover mb-0">
             <thead>
@@ -69,19 +102,13 @@
                     <th>数量</th>
                     <th>单价</th>
                     <th>小计</th>
-                    <th>已收货</th>
-                    {% if po.status in ('已下单', '部分到货') %}
+                    <th>已收货 / 采购</th>
+                    {% if show_receive %}
                     <th>本次收货</th>
                     {% endif %}
                 </tr>
             </thead>
             <tbody>
-                {% set ns = namespace(show_receive=false) %}
-                {% if po.status in ('已下单', '部分到货') %}
-                {% set ns.show_receive = true %}
-                {% endif %}
-                <form method="POST" action="{{ url_for('po.receive_items', id=po.id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 {% for item in items %}
                 <tr>
                     <td><code>{{ item.part_number }}</code></td>
@@ -89,17 +116,18 @@
                     <td>{{ item.quantity }}</td>
                     <td>¥{{ '%.4f'|format(item.unit_price or 0) }}</td>
                     <td>¥{{ '%.2f'|format(item.total_price or 0) }}</td>
-                    <td>{{ item.received_qty or 0 }}</td>
-                    {% if ns.show_receive %}
-                    <td style="width:100px;">
-                        <input type="number" class="form-control form-control-sm" name="item_qty[]"
+                    <td>{{ item.received_qty or 0 }} <span class="text-muted">/ {{ item.quantity }}</span></td>
+                    {% if show_receive %}
+                    <td style="width:120px;">
+                        <input type="number" class="form-control form-control-sm"
+                               name="item_qty_{{ item.id }}"
                                value="{{ item.quantity - item.received_qty }}"
-                               min="0" max="{{ item.quantity - item.received_qty }}">
+                               min="0" max="{{ item.quantity - item.received_qty }}" step="any">
                     </td>
                     {% endif %}
                 </tr>
                 {% endfor %}
-                {% if items and ns.show_receive %}
+                {% if show_receive %}
                 <tr>
                     <td colspan="7" class="text-end">
                         <button type="submit" class="btn btn-success" data-confirm="确认收货？">
@@ -108,11 +136,13 @@
                     </td>
                 </tr>
                 {% endif %}
-                </form>
             </tbody>
         </table>
     </div>
-    {% if not items %}
+    {% if show_receive %}
+    </form>
+    {% endif %}
+    {% else %}
     <div class="card-body text-center text-muted">无物料</div>
     {% endif %}
 </div>
