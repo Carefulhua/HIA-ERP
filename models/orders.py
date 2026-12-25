@@ -20,6 +20,8 @@ __all__ = [
     'SALES_ORDER_STATUSES',
     'LINE_KITTING_STATUSES',
     'create_sales_order',
+    'update_sales_order',
+    'cancel_sales_order',
     'get_sales_orders',
     'get_sales_order',
     'get_sales_order_lines',
@@ -83,6 +85,11 @@ def _parse_order_lines(conn, lines) -> list[dict[str, Any]]:
     for row_no, line in enumerate(lines, 1):
         if not isinstance(line, dict):
             raise ValueError(f'第 {row_no} 行：产品不存在或不是成品/半成品')
+        qty_error = f'第 {row_no} 行：数量必须大于0'
+        qty = _parse_finite_number(line.get('qty'), qty_error)
+        if qty <= 0:
+            raise ValueError(qty_error)
+
         product_id = _parse_id(line.get('product_part_id'))
         product = None
         if product_id is not None:
@@ -91,11 +98,6 @@ def _parse_order_lines(conn, lines) -> list[dict[str, Any]]:
             ).fetchone()
         if not product or product['item_type'] not in PRODUCT_ITEM_TYPES:
             raise ValueError(f'第 {row_no} 行：产品不存在或不是成品/半成品')
-
-        qty_error = f'第 {row_no} 行：数量必须大于0'
-        qty = _parse_finite_number(line.get('qty'), qty_error)
-        if qty <= 0:
-            raise ValueError(qty_error)
 
         price_error = f'第 {row_no} 行：单价格式错误'
         raw_price = line.get('unit_price')
@@ -116,20 +118,44 @@ def _parse_order_lines(conn, lines) -> list[dict[str, Any]]:
     return resolved
 
 
+def _validate_order_header_and_lines(conn, customer_id, lines
+                                      ) -> tuple[int, list[dict[str, Any]]]:
+    """校验客户与全部订单行；返回 (customer_id, resolved_lines)。"""
+    parsed_customer_id = _parse_id(customer_id)
+    customer = None
+    if parsed_customer_id is not None:
+        customer = conn.execute(
+            'SELECT id FROM customer WHERE id = ?', (parsed_customer_id,)
+        ).fetchone()
+    if not customer:
+        raise ValueError('客户不存在')
+    resolved_lines = _parse_order_lines(conn, lines)
+    return parsed_customer_id, resolved_lines
+
+
+def _insert_order_lines(conn, order_id: int, resolved_lines: list[dict[str, Any]]) -> float:
+    total_amount = 0.0
+    for line in resolved_lines:
+        conn.execute('''
+            INSERT INTO sales_order_line (
+                order_id, product_part_id, qty, unit_price, amount,
+                due_date, shipped_qty, status, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, 0.0, '待齐套', ?)
+        ''', (
+            order_id, line['product_part_id'], line['qty'], line['unit_price'],
+            line['amount'], line['due_date'], line['notes'],
+        ))
+        total_amount += line['amount']
+    return total_amount
+
+
 def create_sales_order(customer_id, lines, customer_po_no='', order_date='',
                        due_date='', notes='', created_by=None) -> tuple[int, str]:
     """创建草稿销售订单（单事务）：校验客户与所有行后取号、写入并写审计。"""
     with transaction() as conn:
-        parsed_customer_id = _parse_id(customer_id)
-        customer = None
-        if parsed_customer_id is not None:
-            customer = conn.execute(
-                'SELECT id FROM customer WHERE id = ?', (parsed_customer_id,)
-            ).fetchone()
-        if not customer:
-            raise ValueError('客户不存在')
-
-        resolved_lines = _parse_order_lines(conn, lines)
+        parsed_customer_id, resolved_lines = _validate_order_header_and_lines(
+            conn, customer_id, lines
+        )
 
         order_date_text = _clean_text(order_date) or date.today().isoformat()
         order_no = next_document_number(conn, 'sales_order', 'SO')
@@ -144,19 +170,7 @@ def create_sales_order(customer_id, lines, customer_po_no='', order_date='',
             created_by,
         ))
         order_id = int(cursor.lastrowid)
-
-        total_amount = 0.0
-        for line in resolved_lines:
-            conn.execute('''
-                INSERT INTO sales_order_line (
-                    order_id, product_part_id, qty, unit_price, amount,
-                    due_date, shipped_qty, status, notes
-                ) VALUES (?, ?, ?, ?, ?, ?, 0.0, '待齐套', ?)
-            ''', (
-                order_id, line['product_part_id'], line['qty'], line['unit_price'],
-                line['amount'], line['due_date'], line['notes'],
-            ))
-            total_amount += line['amount']
+        total_amount = _insert_order_lines(conn, order_id, resolved_lines)
 
         log_audit(conn, created_by, 'sales_order', order_id, 'create', {
             'order_no': order_no,
@@ -164,6 +178,124 @@ def create_sales_order(customer_id, lines, customer_po_no='', order_date='',
             'total_amount': total_amount,
         })
         return order_id, order_no
+
+
+def update_sales_order(order_id, customer_id, lines, customer_po_no='',
+                       order_date='', due_date='', notes='',
+                       user_id=None) -> dict[str, Any]:
+    """修改草稿/已确认订单（单事务）：校验全部输入后替换表头与行。
+
+    已确认订单先释放旧预留、删除旧需求，再重新展开需求并重算预留。
+    """
+    with transaction() as conn:
+        parsed_id = _parse_id(order_id)
+        if parsed_id is None:
+            raise ValueError('订单不存在')
+        order = conn.execute(
+            'SELECT id, status FROM sales_order WHERE id = ?', (parsed_id,)
+        ).fetchone()
+        if not order:
+            raise ValueError('订单不存在')
+        status = order['status']
+        if status not in ('草稿', '已确认'):
+            raise ValueError(f'当前状态 {status} 不可修改，请取消后新建')
+
+        parsed_customer_id, resolved_lines = _validate_order_header_and_lines(
+            conn, customer_id, lines
+        )
+        order_date_text = _clean_text(order_date) or date.today().isoformat()
+        updated_at = datetime.now().isoformat()
+
+        if status == '草稿':
+            conn.execute('''
+                UPDATE sales_order
+                SET customer_id = ?, customer_po_no = ?, order_date = ?,
+                    due_date = ?, notes = ?, updated_at = ?
+                WHERE id = ?
+            ''', (
+                parsed_customer_id, _clean_text(customer_po_no), order_date_text,
+                _clean_text(due_date), _clean_text(notes), updated_at, parsed_id,
+            ))
+            conn.execute(
+                'DELETE FROM sales_order_line WHERE order_id = ?', (parsed_id,)
+            )
+            total_amount = _insert_order_lines(conn, parsed_id, resolved_lines)
+            log_audit(conn, user_id, 'sales_order', parsed_id, 'update', {
+                'line_count': len(resolved_lines),
+                'total_amount': total_amount,
+            })
+            return {
+                'status': '草稿',
+                'demand_count': 0,
+                'reservation_count': 0,
+            }
+
+        release_cursor = conn.execute('''
+            UPDATE reservation SET status = 'released'
+            WHERE status = 'active'
+              AND demand_id IN (SELECT id FROM demand WHERE order_id = ?)
+        ''', (parsed_id,))
+        released_reservations = release_cursor.rowcount
+        conn.execute('DELETE FROM demand WHERE order_id = ?', (parsed_id,))
+        conn.execute('''
+            UPDATE sales_order
+            SET customer_id = ?, customer_po_no = ?, order_date = ?,
+                due_date = ?, notes = ?, updated_at = ?
+            WHERE id = ?
+        ''', (
+            parsed_customer_id, _clean_text(customer_po_no), order_date_text,
+            _clean_text(due_date), _clean_text(notes), updated_at, parsed_id,
+        ))
+        conn.execute(
+            'DELETE FROM sales_order_line WHERE order_id = ?', (parsed_id,)
+        )
+        _insert_order_lines(conn, parsed_id, resolved_lines)
+        counts = create_order_demands(conn, parsed_id)
+        log_audit(conn, user_id, 'sales_order', parsed_id, 'update_reconfirm', {
+            'released_reservations': released_reservations,
+            'demand_count': counts['demand_count'],
+            'reservation_count': counts['reservation_count'],
+        })
+        return {
+            'status': '已确认',
+            'demand_count': counts['demand_count'],
+            'reservation_count': counts['reservation_count'],
+        }
+
+
+def cancel_sales_order(order_id, user_id=None) -> None:
+    """取消草稿/已确认订单（单事务）：释放预留、删除需求、置已取消并写审计。"""
+    with transaction() as conn:
+        parsed_id = _parse_id(order_id)
+        if parsed_id is None:
+            raise ValueError('订单不存在')
+        order = conn.execute(
+            'SELECT id, status FROM sales_order WHERE id = ?', (parsed_id,)
+        ).fetchone()
+        if not order:
+            raise ValueError('订单不存在')
+        status = order['status']
+        if status not in ('草稿', '已确认'):
+            raise ValueError(f'当前状态 {status} 不可取消')
+
+        released_reservations = 0
+        if status == '已确认':
+            release_cursor = conn.execute('''
+                UPDATE reservation SET status = 'released'
+                WHERE status = 'active'
+                  AND demand_id IN (SELECT id FROM demand WHERE order_id = ?)
+            ''', (parsed_id,))
+            released_reservations = release_cursor.rowcount
+            conn.execute('DELETE FROM demand WHERE order_id = ?', (parsed_id,))
+
+        conn.execute(
+            "UPDATE sales_order SET status = '已取消', updated_at = ? WHERE id = ?",
+            (datetime.now().isoformat(), parsed_id),
+        )
+        log_audit(conn, user_id, 'sales_order', parsed_id, 'cancel', {
+            'from_status': status,
+            'released_reservations': released_reservations,
+        })
 
 
 def get_sales_orders(status: str | None = None,

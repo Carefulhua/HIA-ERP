@@ -17,6 +17,7 @@ __all__ = [
     'get_order_demands',
     'summarize_kitting',
     'get_shortages',
+    'refresh_demand_reservations',
 ]
 
 
@@ -97,11 +98,16 @@ def _insert_demand(conn, order_id: int, order_line_id: int, part_id: int,
     return int(cursor.lastrowid)
 
 
-def _reserve_for_demand(conn, demand_id: int, part_id: int, qty: float) -> int:
-    """为 demand 按批次 FIFO 写 active 预留直至覆盖 qty，返回写入行数。"""
+def _reserve_for_demand_detail(conn, demand_id: int, part_id: int,
+                               qty: float) -> tuple[int, float]:
+    """为 demand 按批次 FIFO 写 active 预留直至覆盖 qty。
+
+    返回 (写入行数, 本次新增预留总量)。
+    """
     lots = _main_lot_availability(conn, part_id)
     remaining = float(qty)
     count = 0
+    reserved_total = 0.0
     for lot_id, available in lots:
         if remaining <= _QTY_EPSILON:
             break
@@ -114,8 +120,14 @@ def _reserve_for_demand(conn, demand_id: int, part_id: int, qty: float) -> int:
             (demand_id, lot_id, take),
         )
         count += 1
+        reserved_total += take
         remaining -= take
-    return count
+    return count, reserved_total
+
+
+def _reserve_for_demand(conn, demand_id: int, part_id: int, qty: float) -> int:
+    """为 demand 按批次 FIFO 写 active 预留直至覆盖 qty，返回写入行数。"""
+    return _reserve_for_demand_detail(conn, demand_id, part_id, qty)[0]
 
 
 def _net_part(conn, order_id: int, order_line_id: int, part_id: int,
@@ -201,6 +213,44 @@ def create_order_demands(conn, order_id: int) -> dict[str, int]:
         'demand_count': counters['demand_count'],
         'reservation_count': counters['reservation_count'],
     }
+
+
+def refresh_demand_reservations(conn) -> float:
+    """在调用方事务内为已确认/生产中订单的叶子需求补足 active 预留。
+
+    仅为未满足缺口按主仓批次 FIFO 新增预留（不新增 demand、不改
+    fulfilled、不改 part.stock_qty、不写审计），返回本次新增预留总量。
+    """
+    rows = conn.execute(
+        '''
+        SELECT d.id, d.part_id, d.qty, d.fulfilled_qty,
+               COALESCE((
+                   SELECT SUM(r.qty) FROM reservation r
+                   WHERE r.demand_id = d.id AND r.status = 'active'
+               ), 0) AS reserved_qty
+        FROM demand d
+        JOIN sales_order so ON so.id = d.order_id
+        WHERE so.status IN ('已确认', '生产中')
+          AND NOT EXISTS (
+              SELECT 1 FROM product_bom_line b
+              WHERE b.product_part_id = d.part_id
+          )
+        ORDER BY CASE WHEN d.required_date IS NULL
+                       OR TRIM(d.required_date) = '' THEN 1 ELSE 0 END,
+                 d.required_date, d.order_id, d.id
+        '''
+    ).fetchall()
+    added_total = 0.0
+    for row in rows:
+        gap = (float(row['qty']) - float(row['fulfilled_qty'])
+               - float(row['reserved_qty']))
+        if gap <= _QTY_EPSILON:
+            continue
+        _, added = _reserve_for_demand_detail(
+            conn, int(row['id']), int(row['part_id']), gap
+        )
+        added_total += added
+    return added_total
 
 
 def get_order_demands(order_id: int) -> list[dict[str, Any]]:

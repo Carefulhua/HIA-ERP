@@ -130,6 +130,7 @@ def adjust_stock():
                         {'lot_id': lid, 'qty': allocated} for lid, allocated in allocations
                     ]
 
+            models.refresh_demand_reservations(conn)
             models.log_audit(conn, user_id, 'stock', part_id, 'adjust', detail)
     except ValueError as exc:
         flash(str(exc), 'error')
