@@ -27,6 +27,9 @@ __all__ = [
     'resolve_part_identifier',
     'add_product_bom_line',
     'delete_product_bom_line',
+    'expand_product_bom',
+    'preview_project_bom_sync',
+    'apply_project_bom_sync',
 ]
 
 
@@ -332,3 +335,294 @@ def delete_product_bom_line(line_id: int, product_part_id: int | None = None,
             'line_id': line_id,
             'child_part_id': child_part_id,
         })
+
+
+def expand_product_bom(product_part_id: int, qty: float = 1.0) -> list[dict[str, Any]]:
+    """展开产品多层 BOM，返回按 part_id 聚合的叶子用量（含损耗）。"""
+    qty_value = _parse_finite_number(qty, '用量必须是大于 0 的数字')
+    if qty_value <= 0:
+        raise ValueError('用量必须是大于 0 的数字')
+
+    conn = get_connection()
+    try:
+        product = conn.execute(
+            f'SELECT id FROM part WHERE id = ? AND item_type IN ({_PRODUCT_TYPE_PLACEHOLDERS})',
+            (product_part_id, *PRODUCT_ITEM_TYPES),
+        ).fetchone()
+        if not product:
+            raise ValueError('产品不存在或不是成品/半成品')
+
+        def has_bom_lines(pid: int) -> bool:
+            return conn.execute(
+                'SELECT 1 FROM product_bom_line WHERE product_part_id = ? LIMIT 1',
+                (pid,),
+            ).fetchone() is not None
+
+        def fetch_leaf_part(pid: int) -> dict[str, Any]:
+            row = conn.execute(
+                'SELECT id, internal_pn, part_number, description, unit, item_type '
+                'FROM part WHERE id = ?',
+                (pid,),
+            ).fetchone()
+            return dict(row)
+
+        if not has_bom_lines(product_part_id):
+            return []
+
+        totals: dict[int, float] = {}
+        leaf_parts: dict[int, dict[str, Any]] = {}
+
+        def walk(pid: int, need: float, depth: int, path: tuple[int, ...]) -> None:
+            lines = conn.execute(
+                'SELECT child_part_id, qty, loss_rate FROM product_bom_line '
+                'WHERE product_part_id = ? ORDER BY sort_order, id',
+                (pid,),
+            ).fetchall()
+            for line in lines:
+                child_id = int(line['child_part_id'])
+                if child_id in path:
+                    raise ValueError('BOM 存在循环引用')
+                child_depth = depth + 1
+                if child_depth > 20:
+                    raise ValueError('BOM 层级超过 20 层')
+                child_need = need * float(line['qty']) * (1 + float(line['loss_rate']))
+                if has_bom_lines(child_id):
+                    walk(child_id, child_need, child_depth, path + (child_id,))
+                else:
+                    if child_id not in leaf_parts:
+                        leaf_parts[child_id] = fetch_leaf_part(child_id)
+                    totals[child_id] = totals.get(child_id, 0.0) + child_need
+
+        walk(product_part_id, qty_value, 0, (int(product_part_id),))
+        result: list[dict[str, Any]] = []
+        for child_id in sorted(totals):
+            part = leaf_parts[child_id]
+            result.append({
+                'part_id': child_id,
+                'internal_pn': part['internal_pn'],
+                'part_number': part['part_number'],
+                'description': part['description'],
+                'unit': part['unit'],
+                'item_type': part['item_type'],
+                'qty': totals[child_id],
+            })
+        return result
+    finally:
+        conn.close()
+
+
+def _part_meta(row: Any, part_id: int) -> dict[str, Any]:
+    return {
+        'product_part_id': int(part_id),
+        'internal_pn': row['internal_pn'],
+        'part_number': row['part_number'],
+        'description': row['description'],
+        'item_type': row['item_type'],
+    }
+
+
+def _preview_project_bom_sync(conn, project_id: int,
+                              product_part_id: int) -> dict[str, Any]:
+    """在调用方连接内预览项目 BOM 同步计划（不写库）。"""
+    project = conn.execute(
+        'SELECT id, name FROM project WHERE id = ?', (project_id,)
+    ).fetchone()
+    if not project:
+        raise ValueError('项目不存在')
+
+    product = conn.execute(
+        f'SELECT id, internal_pn, part_number, description, item_type '
+        f'FROM part WHERE id = ? AND item_type IN ({_PRODUCT_TYPE_PLACEHOLDERS})',
+        (product_part_id, *PRODUCT_ITEM_TYPES),
+    ).fetchone()
+    if not product:
+        raise ValueError('产品不存在或不是成品/半成品')
+
+    preview: dict[str, Any] = {
+        'project_id': project_id,
+        'project_name': project['name'],
+        'product_part_id': product_part_id,
+        'target_custom': False,
+        'target_blocked_reason': '',
+        'groups': [],
+        'indent_jumps': [],
+        'skip_custom': [],
+    }
+
+    target_header = conn.execute(
+        'SELECT source_type FROM product_bom WHERE product_part_id = ?',
+        (product_part_id,),
+    ).fetchone()
+    if target_header and target_header['source_type'] == 'custom':
+        preview['target_custom'] = True
+        preview['target_blocked_reason'] = '该产品 BOM 为自定义来源，不能从项目同步'
+        return preview
+
+    rows = conn.execute(
+        '''
+        SELECT bl.id AS bom_line_id, bl.level, bl.quantity,
+               p.id AS part_id, p.internal_pn, p.part_number, p.description,
+               p.unit, p.item_type
+        FROM bom_line bl
+        JOIN part p ON p.id = bl.part_id
+        WHERE bl.project_id = ? AND bl.is_active = 1
+        ORDER BY bl.id
+        ''',
+        (project_id,),
+    ).fetchall()
+
+    group_meta: dict[int, dict[str, Any]] = {}
+    group_lines: dict[int, dict[int, dict[str, Any]]] = {}
+
+    def ensure_group(meta: dict[str, Any]) -> int:
+        gid = meta['product_part_id']
+        if gid not in group_meta:
+            group_meta[gid] = meta
+            group_lines[gid] = {}
+        return gid
+
+    stack: list[tuple[int, dict[str, Any]]] = [
+        (0, _part_meta(product, int(product_part_id)))
+    ]
+    indent_jumps: list[dict[str, Any]] = []
+
+    for row in rows:
+        level_text = (row['level'] or '').strip()
+        if level_text == '0':
+            if int(row['part_id']) != int(product_part_id):
+                raise ValueError('项目 BOM 根物料与产品不一致')
+            continue
+
+        depth = len(level_text) - len(level_text.lstrip('.'))
+        while stack and stack[-1][0] >= depth:
+            stack.pop()
+        if not stack:
+            raise ValueError('项目 BOM 层级无法匹配父产品')
+        parent_depth, parent_meta = stack[-1]
+        parent_gid = ensure_group(parent_meta)
+
+        if depth > parent_depth + 1:
+            indent_jumps.append({
+                'bom_line_id': int(row['bom_line_id']),
+                'part_number': row['part_number'],
+                'parent_part_number': parent_meta['part_number'],
+                'level': level_text,
+                'message': (
+                    f"缩进跳跃：{row['part_number']}（层级 {level_text}）"
+                    f"挂到父项 {parent_meta['part_number']}"
+                ),
+            })
+
+        child_id = int(row['part_id'])
+        child_meta = _part_meta(row, child_id)
+        lines_map = group_lines[parent_gid]
+        if child_id in lines_map:
+            lines_map[child_id]['qty'] += float(row['quantity'])
+            lines_map[child_id]['merged_count'] += 1
+        else:
+            lines_map[child_id] = {
+                'child_part_id': child_id,
+                'internal_pn': row['internal_pn'],
+                'part_number': row['part_number'],
+                'description': row['description'],
+                'unit': row['unit'],
+                'item_type': row['item_type'],
+                'qty': float(row['quantity']),
+                'merged_count': 1,
+                'source_bom_line_id': int(row['bom_line_id']),
+                'sort_order': len(lines_map) + 1,
+            }
+
+        if row['item_type'] in PRODUCT_ITEM_TYPES:
+            ensure_group(child_meta)
+            stack.append((depth, child_meta))
+
+    groups: list[dict[str, Any]] = []
+    skip_custom: list[dict[str, Any]] = []
+    for gid, meta in group_meta.items():
+        header = conn.execute(
+            'SELECT source_type FROM product_bom WHERE product_part_id = ?',
+            (gid,),
+        ).fetchone()
+        if header and header['source_type'] == 'custom':
+            skip_custom.append({
+                'product_part_id': gid,
+                'part_number': meta['part_number'],
+                'description': meta['description'],
+            })
+            continue
+        groups.append({**meta, 'lines': list(group_lines[gid].values())})
+
+    preview['groups'] = groups
+    preview['indent_jumps'] = indent_jumps
+    preview['skip_custom'] = skip_custom
+    return preview
+
+
+def preview_project_bom_sync(project_id: int, product_part_id: int) -> dict[str, Any]:
+    """预览从项目 BOM 同步到产品 BOM 的分组与合并结果（不写库）。"""
+    conn = get_connection()
+    try:
+        return _preview_project_bom_sync(conn, project_id, product_part_id)
+    finally:
+        conn.close()
+
+
+def apply_project_bom_sync(project_id: int, product_part_id: int,
+                           user_id: int | None = None) -> dict[str, Any]:
+    """将项目 BOM 显式快照同步到产品 BOM（单事务；跳过 custom 产品）。"""
+    with transaction() as conn:
+        preview = _preview_project_bom_sync(conn, project_id, product_part_id)
+        if preview['target_custom']:
+            raise ValueError(preview['target_blocked_reason'])
+        groups = preview['groups']
+        if not groups:
+            raise ValueError('没有可同步的 BOM 行')
+
+        product_part_ids: list[int] = []
+        line_count = 0
+        for group in groups:
+            gid = group['product_part_id']
+            product_part_ids.append(gid)
+            existing = conn.execute(
+                'SELECT id FROM product_bom WHERE product_part_id = ?', (gid,)
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE product_bom SET source_type = 'project', project_id = ?, "
+                    'updated_by = ?, updated_at = CURRENT_TIMESTAMP '
+                    'WHERE product_part_id = ?',
+                    (project_id, user_id, gid),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO product_bom (product_part_id, source_type, project_id, "
+                    'updated_by, updated_at) '
+                    "VALUES (?, 'project', ?, ?, CURRENT_TIMESTAMP)",
+                    (gid, project_id, user_id),
+                )
+            conn.execute(
+                'DELETE FROM product_bom_line WHERE product_part_id = ?', (gid,)
+            )
+            for line in group['lines']:
+                conn.execute(
+                    'INSERT INTO product_bom_line (product_part_id, child_part_id, qty, '
+                    'loss_rate, notes, sort_order, source_bom_line_id) '
+                    "VALUES (?, ?, ?, 0, '', ?, ?)",
+                    (gid, line['child_part_id'], line['qty'], line['sort_order'],
+                     line['source_bom_line_id']),
+                )
+                line_count += 1
+
+        group_count = len(groups)
+        log_audit(conn, user_id, 'product_bom', product_part_id, 'sync_project', {
+            'project_id': project_id,
+            'product_part_ids': product_part_ids,
+            'group_count': group_count,
+            'line_count': line_count,
+        })
+        result = dict(preview)
+        result['group_count'] = group_count
+        result['line_count'] = line_count
+        result['product_part_ids'] = product_part_ids
+        return result
