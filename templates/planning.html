@@ -109,7 +109,17 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>缺口清单</span>
-        <span class="badge bg-secondary">{{ shortages|length }}</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-secondary">{{ shortages|length }}</span>
+            {% if shortages %}
+            <form method="POST" action="{{ url_for('planning.po_draft') }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-cart-plus"></i> 生成采购订单草稿
+                </button>
+            </form>
+            {% endif %}
+        </div>
     </div>
     {% if shortages %}
     <div class="table-responsive">

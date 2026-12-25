@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}采购订单草稿 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-cart-plus"></i> 采购订单草稿</h4>
+        <small class="text-muted">
+            共 {{ draft.part_count }} 种物料，总数量 {{ draft.total_qty }}
+        </small>
+    </div>
+    <a href="{{ url_for('planning.planning') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> 返回齐套与缺口
+    </a>
+</div>
+
+<form method="POST" action="{{ url_for('planning.po_draft') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="save">
+
+    {% for group in draft.groups %}
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <strong>{{ group.supplier_name or '未指定供应商' }}</strong>
+            <span class="text-muted small">来源订单：{{ group.source_ref or '-' }}</span>
+        </div>
+        <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <input type="hidden" name="group_key[]" value="{{ group.group_key }}">
+                    <label class="form-label">供应商 <span class="text-danger">*</span></label>
+                    <select name="group_supplier[]" class="form-select" required>
+                        <option value="">请选择供应商</option>
+                        {% for s in suppliers %}
+                        <option value="{{ s.id }}" {{ 'selected' if group.supplier_id == s.id else '' }}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>内部料号</th>
+                            <th>料号/名称</th>
+                            <th>描述</th>
+                            <th>单位</th>
+                            <th>数量</th>
+                            <th style="width: 12%;">单价</th>
+                            <th>金额</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in group['items'] %}
+                        <tr>
+                            <td>{{ item.internal_pn }}</td>
+                            <td>
+                                {{ item.part_number }}
+                                {% if item.demands %}
+                                <div class="small text-muted">
+                                    {% for d in item.demands %}
+                                    <div>{{ d.order_no }}：缺口 {{ d.gap_qty }}</div>
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.description }}</td>
+                            <td>{{ item.unit }}</td>
+                            <td>{{ item.quantity }}</td>
+                            <td>
+                                <input type="number" step="any" min="0" class="form-control" name="unit_price_{{ item.part_id }}" value="{{ '%.4f'|format(item.unit_price) }}">
+                            </td>
+                            <td>{{ item.amount }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <a href="{{ url_for('planning.planning') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回
+        </a>
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-lg"></i> 保存并生成采购订单
+        </button>
+    </div>
+</form>
+{% endblock %}
