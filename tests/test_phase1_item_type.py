@@ -66,12 +66,14 @@ def test_aicm_item_type_migration_idempotent(app):
 def test_init_db_migrates_phase0_database_with_aicm_data(app):
     conn = models.get_connection()
     try:
+        for table in ('outsourcing_receipt', 'outsourcing_material', 'outsourcing_order'):
+            conn.execute(f'DROP TABLE IF EXISTS {table}')
         for table in ('reservation', 'demand', 'sales_order_line', 'sales_order', 'customer'):
             conn.execute(f'DROP TABLE IF EXISTS {table}')
         conn.execute('DROP TABLE IF EXISTS product_bom_line')
         conn.execute('DROP TABLE IF EXISTS product_bom')
         conn.execute('ALTER TABLE part DROP COLUMN item_type')
-        conn.execute('DELETE FROM schema_version WHERE version IN (2, 3)')
+        conn.execute('DELETE FROM schema_version WHERE version IN (2, 3, 4)')
         conn.execute('DELETE FROM bom_line')
         conn.execute('DELETE FROM part')
         conn.execute('DELETE FROM project')
@@ -151,7 +153,7 @@ def test_init_db_migrates_phase0_database_with_aicm_data(app):
         assert item_type(default_new) == '原材料'
         assert {r[0] for r in conn.execute(
             'SELECT version FROM schema_version'
-        )} == {1, 2, 3}
+        )} == {1, 2, 3, 4}
 
         conn.execute(
             "INSERT INTO product_bom (product_part_id, source_type) "
@@ -204,6 +206,6 @@ def test_init_db_migrates_phase0_database_with_aicm_data(app):
         )] == product_lines_before
         assert {r[0] for r in conn.execute(
             'SELECT version FROM schema_version'
-        )} == {1, 2, 3}
+        )} == {1, 2, 3, 4}
     finally:
         conn.close()

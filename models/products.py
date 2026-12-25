@@ -37,6 +37,7 @@ __all__ = [
     'add_product_bom_line',
     'delete_product_bom_line',
     'expand_product_bom',
+    'expand_product_bom_on_conn',
     'preview_project_bom_sync',
     'apply_project_bom_sync',
 ]
@@ -365,81 +366,86 @@ def delete_product_bom_line(line_id: int, product_part_id: int | None = None,
         })
 
 
-def expand_product_bom(product_part_id: int, qty: float = 1.0) -> list[dict[str, Any]]:
-    """展开产品多层 BOM，返回按 part_id 聚合的叶子用量（含损耗）。"""
+def expand_product_bom_on_conn(conn, product_part_id: int,
+                             qty: float = 1.0) -> list[dict[str, Any]]:
+    """在调用方连接内展开产品多层 BOM，返回按 part_id 聚合的叶子用量（含损耗）。"""
     qty_value = _parse_finite_number(qty, '用量必须是大于 0 的数字')
     if qty_value <= 0:
         raise ValueError('用量必须是大于 0 的数字')
     if _out_of_range_int(product_part_id):
         raise ValueError('产品不存在或不是成品/半成品')
 
+    product = conn.execute(
+        f'SELECT id FROM part WHERE id = ? AND item_type IN ({_PRODUCT_TYPE_PLACEHOLDERS})',
+        (product_part_id, *PRODUCT_ITEM_TYPES),
+    ).fetchone()
+    if not product:
+        raise ValueError('产品不存在或不是成品/半成品')
+
+    def has_bom_lines(pid: int) -> bool:
+        return conn.execute(
+            'SELECT 1 FROM product_bom_line WHERE product_part_id = ? LIMIT 1',
+            (pid,),
+        ).fetchone() is not None
+
+    def fetch_leaf_part(pid: int) -> dict[str, Any]:
+        row = conn.execute(
+            'SELECT id, internal_pn, part_number, description, unit, item_type '
+            'FROM part WHERE id = ?',
+            (pid,),
+        ).fetchone()
+        return dict(row)
+
+    if not has_bom_lines(product_part_id):
+        return []
+
+    totals: dict[int, float] = {}
+    leaf_parts: dict[int, dict[str, Any]] = {}
+
+    def walk(pid: int, need: float, depth: int, path: tuple[int, ...]) -> None:
+        lines = conn.execute(
+            'SELECT child_part_id, qty, loss_rate FROM product_bom_line '
+            'WHERE product_part_id = ? ORDER BY sort_order, id',
+            (pid,),
+        ).fetchall()
+        for line in lines:
+            child_id = int(line['child_part_id'])
+            if child_id in path:
+                raise ValueError('BOM 存在循环引用')
+            child_depth = depth + 1
+            if child_depth > 20:
+                raise ValueError('BOM 层级超过 20 层')
+            child_need = need * float(line['qty']) * (1 + float(line['loss_rate']))
+            if has_bom_lines(child_id):
+                walk(child_id, child_need, child_depth, path + (child_id,))
+            else:
+                if child_id not in leaf_parts:
+                    leaf_parts[child_id] = fetch_leaf_part(child_id)
+                totals[child_id] = totals.get(child_id, 0.0) + child_need
+
+    walk(product_part_id, qty_value, 0, (int(product_part_id),))
+    result: list[dict[str, Any]] = []
+    for child_id in sorted(totals):
+        part = leaf_parts[child_id]
+        result.append({
+            'part_id': child_id,
+            'internal_pn': part['internal_pn'],
+            'part_number': part['part_number'],
+            'description': part['description'],
+            'unit': part['unit'],
+            'item_type': part['item_type'],
+            'qty': totals[child_id],
+        })
+    return result
+
+
+def expand_product_bom(product_part_id: int, qty: float = 1.0) -> list[dict[str, Any]]:
+    """展开产品多层 BOM，返回按 part_id 聚合的叶子用量（含损耗）。"""
     conn = get_connection()
     try:
-        product = conn.execute(
-            f'SELECT id FROM part WHERE id = ? AND item_type IN ({_PRODUCT_TYPE_PLACEHOLDERS})',
-            (product_part_id, *PRODUCT_ITEM_TYPES),
-        ).fetchone()
-        if not product:
-            raise ValueError('产品不存在或不是成品/半成品')
-
-        def has_bom_lines(pid: int) -> bool:
-            return conn.execute(
-                'SELECT 1 FROM product_bom_line WHERE product_part_id = ? LIMIT 1',
-                (pid,),
-            ).fetchone() is not None
-
-        def fetch_leaf_part(pid: int) -> dict[str, Any]:
-            row = conn.execute(
-                'SELECT id, internal_pn, part_number, description, unit, item_type '
-                'FROM part WHERE id = ?',
-                (pid,),
-            ).fetchone()
-            return dict(row)
-
-        if not has_bom_lines(product_part_id):
-            return []
-
-        totals: dict[int, float] = {}
-        leaf_parts: dict[int, dict[str, Any]] = {}
-
-        def walk(pid: int, need: float, depth: int, path: tuple[int, ...]) -> None:
-            lines = conn.execute(
-                'SELECT child_part_id, qty, loss_rate FROM product_bom_line '
-                'WHERE product_part_id = ? ORDER BY sort_order, id',
-                (pid,),
-            ).fetchall()
-            for line in lines:
-                child_id = int(line['child_part_id'])
-                if child_id in path:
-                    raise ValueError('BOM 存在循环引用')
-                child_depth = depth + 1
-                if child_depth > 20:
-                    raise ValueError('BOM 层级超过 20 层')
-                child_need = need * float(line['qty']) * (1 + float(line['loss_rate']))
-                if has_bom_lines(child_id):
-                    walk(child_id, child_need, child_depth, path + (child_id,))
-                else:
-                    if child_id not in leaf_parts:
-                        leaf_parts[child_id] = fetch_leaf_part(child_id)
-                    totals[child_id] = totals.get(child_id, 0.0) + child_need
-
-        walk(product_part_id, qty_value, 0, (int(product_part_id),))
-        result: list[dict[str, Any]] = []
-        for child_id in sorted(totals):
-            part = leaf_parts[child_id]
-            result.append({
-                'part_id': child_id,
-                'internal_pn': part['internal_pn'],
-                'part_number': part['part_number'],
-                'description': part['description'],
-                'unit': part['unit'],
-                'item_type': part['item_type'],
-                'qty': totals[child_id],
-            })
-        return result
+        return expand_product_bom_on_conn(conn, product_part_id, qty)
     finally:
         conn.close()
-
 
 def _part_meta(row: Any, part_id: int) -> dict[str, Any]:
     return {

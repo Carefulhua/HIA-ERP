@@ -251,3 +251,61 @@ def init_phase2_schema(conn) -> None:
     conn.execute('CREATE INDEX IF NOT EXISTS idx_resv_lot ON reservation(lot_id)')
 
     conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (3)')
+
+
+def init_phase4_schema(conn) -> None:
+    """Create phase-4 outsourcing tables and indexes, record version 4. Idempotent."""
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS outsourcing_order (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            out_no TEXT NOT NULL UNIQUE,
+            supplier_id INTEGER NOT NULL,
+            product_part_id INTEGER NOT NULL,
+            qty REAL NOT NULL,
+            sales_order_id INTEGER,
+            status TEXT NOT NULL DEFAULT '待发料',
+            due_date TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_by INTEGER,
+            issued_at TIMESTAMP,
+            completed_at TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (supplier_id) REFERENCES supplier(id),
+            FOREIGN KEY (product_part_id) REFERENCES part(id),
+            FOREIGN KEY (sales_order_id) REFERENCES sales_order(id)
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS outsourcing_material (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            out_id INTEGER NOT NULL,
+            part_id INTEGER NOT NULL,
+            unit_qty REAL NOT NULL DEFAULT 0,
+            required_qty REAL NOT NULL DEFAULT 0,
+            issued_qty REAL NOT NULL DEFAULT 0,
+            loss_qty REAL NOT NULL DEFAULT 0,
+            FOREIGN KEY (out_id) REFERENCES outsourcing_order(id) ON DELETE CASCADE,
+            FOREIGN KEY (part_id) REFERENCES part(id)
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS outsourcing_receipt (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            out_id INTEGER NOT NULL,
+            qty REAL NOT NULL,
+            lot_id INTEGER,
+            received_by INTEGER,
+            received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            notes TEXT DEFAULT '',
+            FOREIGN KEY (out_id) REFERENCES outsourcing_order(id) ON DELETE CASCADE
+        )
+    ''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_os_supplier ON outsourcing_order(supplier_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_os_product ON outsourcing_order(product_part_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_os_sales_order ON outsourcing_order(sales_order_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_os_status ON outsourcing_order(status)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_om_out ON outsourcing_material(out_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_om_part ON outsourcing_material(part_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_or_out ON outsourcing_receipt(out_id)')
+    conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (4)')
