@@ -89,6 +89,44 @@ def test_subcontract_warehouse_is_not_in_main_cache(app, make_part, make_supplie
     assert models.get_lots(part_id=part_id, warehouse_id=wh1)[0]['qty'] == 12
 
 
+def test_inventory_primitives_reject_non_finite_quantities(app, make_part):
+    part_id = make_part()
+    with transaction() as conn:
+        wh = models.get_or_create_main_warehouse(conn)
+        lot_id = models.stock_in(conn, part_id=part_id, warehouse_id=wh, qty=10,
+                                 move_type='期初', lot_no='L1')
+    for bad_qty in (float('nan'), float('inf'), float('-inf')):
+        with pytest.raises(ValueError, match='数量无效'):
+            with transaction() as conn:
+                models.stock_in(conn, part_id=part_id, warehouse_id=wh,
+                                qty=bad_qty, move_type='库存调整')
+        with pytest.raises(ValueError, match='数量无效'):
+            with transaction() as conn:
+                models.stock_out(conn, lot_id=lot_id, qty=bad_qty,
+                                 move_type='库存调整')
+        with pytest.raises(ValueError, match='数量无效'):
+            with transaction() as conn:
+                models.stock_move_fifo(conn, part_id=part_id, warehouse_id=wh,
+                                       qty=bad_qty, move_type='库存调整')
+    assert models.get_lots(part_id=part_id)[0]['qty'] == 10
+    conn = models.get_connection()
+    assert conn.execute('SELECT COUNT(*) FROM stock_lot').fetchone()[0] == 1
+    assert conn.execute('SELECT COUNT(*) FROM stock_move').fetchone()[0] == 1
+    conn.close()
+
+
+def test_stock_move_fifo_insufficient_still_reports_stock_shortage(app, make_part):
+    part_id = make_part()
+    with transaction() as conn:
+        wh = models.get_or_create_main_warehouse(conn)
+        models.stock_in(conn, part_id=part_id, warehouse_id=wh, qty=10,
+                        move_type='期初', lot_no='L1')
+    with pytest.raises(ValueError, match='库存不足'):
+        with transaction() as conn:
+            models.stock_move_fifo(conn, part_id=part_id, warehouse_id=wh, qty=11,
+                                   move_type='库存调整')
+
+
 def test_update_material_cannot_write_stock_qty(app, make_part):
     part_id = make_part()
     models.update_material(part_id, {'stock_qty': 999, 'moq': 5})

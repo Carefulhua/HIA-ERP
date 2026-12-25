@@ -29,6 +29,67 @@ def test_init_db_creates_phase0_schema_idempotently(app):
     conn.close()
 
 
+def test_stock_lot_notes_column_on_fresh_and_existing_schema(app):
+    conn = models.get_connection()
+    fresh_cols = {r[1] for r in conn.execute('PRAGMA table_info(stock_lot)')}
+    assert 'notes' in fresh_cols
+    conn.execute('DROP TABLE stock_lot')
+    conn.execute('''
+        CREATE TABLE stock_lot (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            part_id INTEGER NOT NULL,
+            warehouse_id INTEGER NOT NULL,
+            lot_no TEXT DEFAULT '',
+            qty REAL NOT NULL DEFAULT 0,
+            supplier_id INTEGER,
+            source_type TEXT DEFAULT '',
+            source_id INTEGER,
+            received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    conn.commit()
+    conn.close()
+
+    models.init_db()
+    models.init_db()
+
+    conn = models.get_connection()
+    migrated_cols = {
+        r[1]: r for r in conn.execute('PRAGMA table_info(stock_lot)')
+    }
+    assert 'notes' in migrated_cols
+    assert conn.execute(
+        "SELECT COUNT(*) FROM schema_version WHERE version=1"
+    ).fetchone()[0] == 1
+    conn.close()
+
+
+def test_insert_materials_stores_null_internal_pn_and_reuses_existing(app):
+    project_id = models.create_project('BOM Project')
+    models.insert_materials(project_id, [
+        {'part_number': 'M-1', 'quantity': 1},
+        {'part_number': 'M-2', 'internal_pn': '', 'quantity': 2},
+        {'part_number': 'M-3', 'internal_pn': 'IPN-3', 'quantity': 3},
+        {'part_number': 'M-3-Copy', 'internal_pn': 'IPN-3', 'quantity': 4},
+    ])
+    conn = models.get_connection()
+    parts = conn.execute(
+        'SELECT id, internal_pn FROM part ORDER BY id'
+    ).fetchall()
+    lines = conn.execute(
+        'SELECT bl.part_id, p.internal_pn FROM bom_line bl '
+        'JOIN part p ON p.id = bl.part_id WHERE bl.project_id = ? ORDER BY bl.id',
+        (project_id,),
+    ).fetchall()
+    conn.close()
+    assert len(parts) == 3
+    assert [p['internal_pn'] for p in parts] == [None, None, 'IPN-3']
+    assert len(lines) == 4
+    assert lines[0]['part_id'] != lines[1]['part_id']
+    assert lines[0]['internal_pn'] is None and lines[1]['internal_pn'] is None
+    assert lines[2]['part_id'] == lines[3]['part_id'] == parts[2]['id']
+
+
 def test_connection_sets_busy_timeout(app):
     conn = models.get_connection()
     assert conn.execute('PRAGMA busy_timeout').fetchone()[0] == 5000

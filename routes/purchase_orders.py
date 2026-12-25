@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import uuid
 from datetime import datetime, date
@@ -62,10 +63,29 @@ def create_po():
         ordered_at = request.form.get('ordered_at') or datetime.now().strftime('%Y-%m-%d')
         expected_at = request.form.get('expected_at') or None
 
+        raw_supplier = (request.form.get('supplier_id') or '').strip()
+        if not raw_supplier:
+            flash('请选择供应商', 'error')
+            return redirect(url_for('po.create_po'))
+        try:
+            supplier_id = int(raw_supplier)
+        except ValueError:
+            flash('供应商ID无效', 'error')
+            return redirect(url_for('po.create_po'))
+
+        raw_project = (request.form.get('project_id') or '').strip()
+        project_id = None
+        if raw_project:
+            try:
+                project_id = int(raw_project)
+            except ValueError:
+                flash('项目ID无效', 'error')
+                return redirect(url_for('po.create_po'))
+
         try:
             po_id, order_number = models.create_po(
-                supplier_id=int(request.form['supplier_id']),
-                project_id=int(request.form['project_id']) if request.form.get('project_id') else None,
+                supplier_id=supplier_id,
+                project_id=project_id,
                 items=items,
                 notes=request.form.get('notes', ''),
                 ordered_at=ordered_at,
@@ -165,6 +185,32 @@ def _clean(val):
     return str(val).strip()
 
 
+def _parse_excel_quantity(raw):
+    text = _clean(raw)
+    if text == '':
+        return 1
+    try:
+        qty = float(text)
+    except ValueError as exc:
+        raise ValueError(f'数量无效：{text}') from exc
+    if not math.isfinite(qty) or qty <= 0:
+        raise ValueError(f'数量无效：{text}')
+    return qty
+
+
+def _parse_excel_price(raw):
+    text = _clean(raw)
+    if text == '':
+        return 0.0
+    try:
+        price = float(text)
+    except ValueError as exc:
+        raise ValueError(f'单价无效：{text}') from exc
+    if not math.isfinite(price) or price < 0:
+        raise ValueError(f'单价无效：{text}')
+    return price
+
+
 def _parse_po_excel(filepath):
     wb = load_workbook(filepath, data_only=True)
     ws = wb.active
@@ -248,12 +294,28 @@ def import_po():
         valid_rows = []
         for row in raw_rows:
             pn = (row.get('part_number') or '').strip()
+            row_no = row['_row']
+            row_errors = []
+            try:
+                row['quantity'] = _parse_excel_quantity(row.get('quantity'))
+            except ValueError as exc:
+                row_errors.append(f'第{row_no}行 {exc}')
+            try:
+                row['unit_price'] = _parse_excel_price(row.get('unit_price'))
+            except ValueError as exc:
+                row_errors.append(f'第{row_no}行 {exc}')
+
+            part = None
             try:
                 part = models.resolve_po_part(pn)
-            except ValueError:
-                part = None
-            if part is None:
-                errors.append(f'第{row["_row"]}行 料号 {pn or "(空)"} 未匹配到物料主档')
+            except ValueError as exc:
+                row_errors.append(f'第{row_no}行 {exc}')
+            else:
+                if part is None:
+                    row_errors.append(f'第{row_no}行 料号 {pn or "(空)"} 未匹配到物料主档')
+
+            if row_errors:
+                errors.extend(row_errors)
                 continue
             row['material_id'] = part['id']
             valid_rows.append(row)
@@ -287,16 +349,11 @@ def import_po():
 
             items = []
             for row in group['items']:
-                qty = int(row.get('quantity', 0)) if row.get('quantity', '').isdigit() else 1
-                try:
-                    price = float(row.get('unit_price', 0))
-                except ValueError:
-                    price = 0.0
                 items.append({
                     'part_number': row.get('part_number', ''),
                     'description': row.get('description', ''),
-                    'quantity': qty,
-                    'unit_price': price,
+                    'quantity': row['quantity'],
+                    'unit_price': row['unit_price'],
                     'notes': row.get('notes', ''),
                     'material_id': row.get('material_id'),
                 })

@@ -32,12 +32,14 @@ def init_phase0_schema(conn) -> None:
             source_type TEXT DEFAULT '',
             source_id INTEGER,
             received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            notes TEXT DEFAULT '',
             FOREIGN KEY (part_id) REFERENCES part(id),
             FOREIGN KEY (warehouse_id) REFERENCES warehouse(id)
         )
     ''')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_lot_part ON stock_lot(part_id)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_lot_wh ON stock_lot(warehouse_id)')
+    ensure_columns(conn, 'stock_lot', {'notes': "TEXT DEFAULT ''"})
 
     conn.execute('''
         CREATE TABLE IF NOT EXISTS stock_move (

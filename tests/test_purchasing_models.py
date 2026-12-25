@@ -46,7 +46,7 @@ def test_resolve_po_part(app, make_part):
     assert models.resolve_po_part('5001000010')['id'] == pid
     assert models.resolve_po_part('NOPE') is None
     make_part('R-010')
-    with pytest.raises(ValueError, match='多个主档'):
+    with pytest.raises(ValueError, match='多个物料主档，请改用内部料号'):
         models.resolve_po_part('R-010')
 
 

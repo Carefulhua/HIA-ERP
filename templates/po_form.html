@@ -70,7 +70,7 @@
                         <tr>
                             <td><input type="text" class="form-control form-control-sm" name="part_number[]" placeholder="料号/内部料号" required></td>
                             <td><input type="text" class="form-control form-control-sm" name="description[]" placeholder="描述"></td>
-                            <td><input type="number" class="form-control form-control-sm qty" name="quantity[]" value="1" min="1" oninput="calcRow(this)"></td>
+                            <td><input type="number" class="form-control form-control-sm qty" name="quantity[]" value="1" min="0.0001" step="any" oninput="calcRow(this)"></td>
                             <td><input type="number" class="form-control form-control-sm price" name="unit_price[]" value="0" step="0.0001" min="0" oninput="calcRow(this)"></td>
                             <td class="subtotal text-end align-middle">¥0.00</td>
                             <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)"><i class="bi bi-x"></i></button></td>
@@ -100,7 +100,7 @@
 <script>
 function calcRow(input) {
     var tr = input.closest('tr');
-    var qty = parseInt(tr.querySelector('.qty').value) || 0;
+    var qty = parseFloat(tr.querySelector('.qty').value) || 0;
     var price = parseFloat(tr.querySelector('.price').value) || 0;
     var subtotal = qty * price;
     tr.querySelector('.subtotal').textContent = '¥' + subtotal.toFixed(2);

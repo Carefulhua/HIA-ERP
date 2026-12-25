@@ -430,7 +430,7 @@ def insert_materials(project_id, materials):
     conn = get_connection()
     cursor = conn.cursor()
     for m in materials:
-        pn = m.get('internal_pn', '')
+        pn = (m.get('internal_pn') or '').strip() or None
         part_id = None
         if pn:
             row = conn.execute('SELECT id FROM part WHERE internal_pn = ?', (pn,)).fetchone()

@@ -4,12 +4,21 @@
 库存变化只通过 stock_move 同事务内更新 stock_lot.qty 与主仓 part.stock_qty。
 """
 
+import math
 import sqlite3
 from typing import Any
 
 from .db import get_connection
 
 _QTY_EPSILON = 1e-9
+
+
+def _validate_qty(qty: float) -> None:
+    """校验库存数量：非有限数报「数量无效」，非正数报「数量必须大于0」。"""
+    if not math.isfinite(qty):
+        raise ValueError('数量无效')
+    if qty <= 0:
+        raise ValueError('数量必须大于0')
 
 
 def _warehouse_is_main(conn: sqlite3.Connection, warehouse_id: int) -> bool:
@@ -154,8 +163,7 @@ def stock_in(conn: sqlite3.Connection, *, part_id: int, warehouse_id: int, qty: 
              ref_type: str = '', ref_id: int | None = None,
              operator_id: int | None = None, notes: str = '') -> int:
     """入库：新建批次并写一条调入该仓库的流水，返回 lot_id。"""
-    if qty <= 0:
-        raise ValueError('数量必须大于0')
+    _validate_qty(qty)
     cur = conn.execute('''
         INSERT INTO stock_lot (part_id, warehouse_id, lot_no, qty,
                                supplier_id, source_type, source_id)
@@ -177,8 +185,7 @@ def stock_out(conn: sqlite3.Connection, *, lot_id: int, qty: float, move_type: s
               ref_type: str = '', ref_id: int | None = None,
               operator_id: int | None = None, notes: str = '') -> None:
     """出库：从指定批次扣减数量并写一条调出流水。"""
-    if qty <= 0:
-        raise ValueError('数量必须大于0')
+    _validate_qty(qty)
     lot = conn.execute(
         'SELECT id, part_id, warehouse_id, qty FROM stock_lot WHERE id = ?',
         (lot_id,)
@@ -207,8 +214,7 @@ def stock_move_fifo(conn: sqlite3.Connection, *, part_id: int, warehouse_id: int
                     notes: str = '', lot_ids: list[int] | None = None,
                     ) -> list[tuple[int, float]]:
     """按指定批次顺序或先进先出（received_at, id）扣减，返回 [(lot_id, 扣减量)]。"""
-    if qty <= 0:
-        raise ValueError('数量必须大于0')
+    _validate_qty(qty)
     if lot_ids:
         placeholders = ','.join('?' for _ in lot_ids)
         rows = conn.execute(f'''

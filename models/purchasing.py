@@ -37,7 +37,7 @@ def _resolve_po_part(conn, part_number: str) -> dict[str, Any] | None:
     if not rows:
         return None
     if len(rows) > 1:
-        raise ValueError(f'料号 {part_number} 匹配到多个主档，请改用物料ID')
+        raise ValueError(f'料号 {part_number} 匹配到多个物料主档，请改用内部料号')
     return dict(rows[0])
 
 
@@ -93,6 +93,12 @@ def _create_po(conn, supplier_id, project_id, items, notes='', ordered_at=None,
     ).fetchone()
     if not supplier:
         raise ValueError('供应商不存在')
+    if project_id not in (None, ''):
+        project = conn.execute(
+            'SELECT id FROM project WHERE id = ?', (project_id,)
+        ).fetchone()
+        if not project:
+            raise ValueError('项目不存在')
     if not items:
         raise ValueError('采购单至少需要一个物料行')
 
