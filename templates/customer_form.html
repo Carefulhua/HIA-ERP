@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑' if customer else '新增' }}客户 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-people"></i> {{ '编辑' if customer else '新增' }}客户</h4>
+    <a href="{{ url_for('customers.list_customers') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST"
+                      action="{{ url_for('customers.edit_customer', customer_id=customer.id) if customer else url_for('customers.create_customer') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label">客户名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" required
+                               value="{{ customer.name if customer else '' }}">
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">联系人</label>
+                            <input type="text" class="form-control" name="contact_person"
+                                   value="{{ customer.contact_person if customer else '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">电话</label>
+                            <input type="text" class="form-control" name="phone"
+                                   value="{{ customer.phone if customer else '' }}">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">邮箱</label>
+                        <input type="email" class="form-control" name="email"
+                               value="{{ customer.email if customer else '' }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">地址</label>
+                        <textarea class="form-control" name="address" rows="2">{{ customer.address if customer else '' }}</textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">付款条件 / 账期</label>
+                        <input type="text" class="form-control" name="payment_terms"
+                               placeholder="如：月结30天"
+                               value="{{ customer.payment_terms if customer else '' }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" name="notes" rows="3">{{ customer.notes if customer else '' }}</textarea>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-save"></i> {{ '保存' if customer else '创建' }}
+                        </button>
+                        <a href="{{ url_for('customers.list_customers') }}" class="btn btn-outline-secondary">返回列表</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -27,6 +27,16 @@
                     </li>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
+                            <i class="bi bi-receipt"></i> 销售与计划
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ url_for('customers.list_customers') }}">客户管理</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('orders.list_orders') }}">销售订单</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('planning.planning') }}">齐套与缺口</a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
                             <i class="bi bi-folder"></i> BOM 管理
                         </a>
                         <ul class="dropdown-menu">

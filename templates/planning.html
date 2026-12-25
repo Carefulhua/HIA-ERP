@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}齐套与缺口 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-clipboard-check"></i> 齐套与缺口</h4>
+        <small class="text-muted">已确认订单的齐套状态与物料缺口</small>
+    </div>
+    <a href="{{ url_for('orders.list_orders') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-receipt"></i> 销售订单
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>已确认订单</span>
+        <span class="badge bg-secondary">{{ views|length }}</span>
+    </div>
+    {% if views %}
+    <div class="card-body">
+        {% for view in views %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <a href="{{ url_for('orders.order_detail', order_id=view.order.id) }}">
+                        <strong>{{ view.order.order_no }}</strong>
+                    </a>
+                    <span class="ms-2">客户：{{ view.order.customer_name or '-' }}</span>
+                    <span class="ms-2">交期：{{ view.order.due_date or '-' }}</span>
+                </div>
+                <span class="badge {{ 'bg-success' if view.kitting.kitting_status == '已齐套' else 'bg-warning text-dark' if view.kitting.kitting_status == '部分齐套' else 'bg-secondary' }}">
+                    {{ view.kitting.kitting_status }}
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-3">
+                        <thead>
+                            <tr>
+                                <th>产品</th>
+                                <th>数量</th>
+                                <th>齐套状态</th>
+                                <th>缺口</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for line in view.lines %}
+                            <tr>
+                                <td>
+                                    <strong>{{ line.part_number }}</strong>
+                                    <small class="text-muted">{{ line.internal_pn or '-' }} / {{ line.description or '' }}</small>
+                                </td>
+                                <td>{{ line.qty }}</td>
+                                <td>
+                                    <span class="badge {{ 'bg-success' if line.kitting_status == '已齐套' else 'bg-warning text-dark' if line.kitting_status == '部分齐套' else 'bg-secondary' }}">
+                                        {{ line.kitting_status }}
+                                    </span>
+                                </td>
+                                <td>{{ line.gap_qty }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if view.demands %}
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>层级</th>
+                                <th>路径</th>
+                                <th>物料</th>
+                                <th>需求量</th>
+                                <th>已满足</th>
+                                <th>已预留</th>
+                                <th>缺口</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for d in view.demands %}
+                            <tr>
+                                <td>{{ d.level }}</td>
+                                <td>{{ d.path or '-' }}</td>
+                                <td>{{ d.part_number }} <small class="text-muted">{{ d.internal_pn or '' }}</small></td>
+                                <td>{{ d.qty }}</td>
+                                <td>{{ d.fulfilled_qty }}</td>
+                                <td>{{ d.reserved_qty }}</td>
+                                <td>{{ d.open_qty }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-muted small">暂无需求明细</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="card-body text-center py-5">
+        <i class="bi bi-inbox display-4 text-muted"></i>
+        <p class="mt-3 text-muted mb-0">暂无已确认订单</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>缺口清单</span>
+        <span class="badge bg-secondary">{{ shortages|length }}</span>
+    </div>
+    {% if shortages %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>订单号</th>
+                    <th>客户</th>
+                    <th>产品</th>
+                    <th>缺料料号 / 内部料号</th>
+                    <th>需求日期</th>
+                    <th>缺口数量</th>
+                    <th>在途数量（仅提示）</th>
+                    <th>建议采购量</th>
+                    <th>路径</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in shortages %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('orders.order_detail', order_id=s.order_id) }}">{{ s.order_no }}</a>
+                    </td>
+                    <td>{{ s.customer_name or '-' }}</td>
+                    <td>
+                        <div>{{ s.product_part_number }}</div>
+                        <small class="text-muted">{{ s.product_internal_pn or '-' }}</small>
+                    </td>
+                    <td>
+                        <div><strong>{{ s.part_number }}</strong></div>
+                        <small class="text-muted">{{ s.internal_pn or '-' }} / {{ s.description or '' }}</small>
+                    </td>
+                    <td>{{ s.required_date or '-' }}</td>
+                    <td>{{ s.gap_qty }}</td>
+                    <td>{{ s.in_transit_qty }}</td>
+                    <td>{{ s.suggested_qty }}</td>
+                    <td>{{ s.path or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center py-5">
+        <i class="bi bi-check-circle display-4 text-success"></i>
+        <p class="mt-3 text-muted mb-0">暂无缺口</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

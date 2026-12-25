@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}客户管理 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-people"></i> 客户管理</h4>
+        <small class="text-muted">客户主档资料维护</small>
+    </div>
+    <a href="{{ url_for('customers.create_customer') }}" class="btn btn-success btn-sm">
+        <i class="bi bi-plus-lg"></i> 新增客户
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-center" method="GET" action="{{ url_for('customers.list_customers') }}">
+            <div class="col-auto flex-grow-1">
+                <input type="text" class="form-control form-control-sm" name="search"
+                       placeholder="搜索名称/联系人/电话/邮箱..." value="{{ search }}">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="bi bi-search"></i> 搜索
+                </button>
+                <a href="{{ url_for('customers.list_customers') }}" class="btn btn-sm btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>客户列表</span>
+        <span class="badge bg-secondary">{{ customers|length }}</span>
+    </div>
+    {% if customers %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>名称</th>
+                    <th>联系人</th>
+                    <th>电话</th>
+                    <th>邮箱</th>
+                    <th>地址</th>
+                    <th>账期</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in customers %}
+                <tr>
+                    <td><strong>{{ c.name }}</strong></td>
+                    <td>{{ c.contact_person or '-' }}</td>
+                    <td>{{ c.phone or '-' }}</td>
+                    <td>{{ c.email or '-' }}</td>
+                    <td>{{ c.address or '-' }}</td>
+                    <td>{{ c.payment_terms or '-' }}</td>
+                    <td>
+                        <a href="{{ url_for('customers.edit_customer', customer_id=c.id) }}"
+                           class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-pencil"></i> 编辑
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center py-5">
+        <i class="bi bi-people display-4 text-muted"></i>
+        <p class="mt-3 text-muted mb-0">暂无客户数据</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
