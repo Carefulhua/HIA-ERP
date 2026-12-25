@@ -1,5 +1,6 @@
 import pytest
 from app import create_app
+import models
 
 
 @pytest.fixture
@@ -15,3 +16,20 @@ def app(tmp_path):
 @pytest.fixture
 def client(app):
     return app.test_client()
+
+
+@pytest.fixture
+def make_part(app):
+    def _make(part_number='R-0001', **overrides):
+        fields = {'part_number': part_number, 'description': 'part ' + part_number,
+                  'unit': 'PCS', 'approval_status': 'approved'}
+        fields.update(overrides)
+        return models.create_material(None, fields)
+    return _make
+
+
+@pytest.fixture
+def make_supplier(app):
+    def _make(name='Supplier A'):
+        return models.create_supplier(name)
+    return _make

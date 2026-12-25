@@ -3,3 +3,14 @@ from .db import get_connection, transaction
 from .audit import log_audit, record_audit
 from .sequence import next_document_number
 from .schema import ensure_columns, init_phase0_schema
+from .inventory import (
+    get_lots,
+    get_or_create_main_warehouse,
+    get_or_create_subcontract_warehouse,
+    get_stock_moves,
+    get_warehouses,
+    migrate_initial_stock,
+    stock_in,
+    stock_move_fifo,
+    stock_out,
+)

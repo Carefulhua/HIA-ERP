@@ -660,7 +660,7 @@ def get_bom_applications(part_number):
 
 # 主档字段写 part，BOM 行字段写 bom_line
 _PART_UPDATE_FIELDS = {
-    'procurement_status', 'stock_qty', 'unit_price', 'total_price',
+    'procurement_status', 'unit_price', 'total_price',
     'lead_time_days', 'moq', 'lifecycle_status', 'alternative_parts',
     'notes', 'datasheet_link', 'description', 'part_number', 'unit',
     'category', 'internal_pn', 'symbol_name', 'footprint',
@@ -1062,7 +1062,7 @@ def create_material(project_id, fields):
     allowed = {
         'item_no', 'quantity', 'reference', 'part_number', 'supplier',
         'description', 'unit', 'internal_pn', 'project_name',
-        'procurement_status', 'stock_qty', 'unit_price', 'total_price',
+        'procurement_status', 'unit_price', 'total_price',
         'lead_time_days', 'moq', 'lifecycle_status', 'alternative_parts',
         'notes', 'datasheet_link', 'category', 'supplier_pn',
         'symbol_name', 'footprint', 'symbol_lib', 'footprint_lib',
@@ -1072,7 +1072,6 @@ def create_material(project_id, fields):
     data.setdefault('unit', 'PCS')
     data.setdefault('procurement_status', '未采购')
     data.setdefault('lifecycle_status', '工作中')
-    data.setdefault('stock_qty', 0)
     data.setdefault('unit_price', 0.0)
     data.setdefault('total_price', 0.0)
     data.setdefault('internal_pn', '')
@@ -1105,7 +1104,7 @@ def create_material(project_id, fields):
         'unit': data.get('unit', 'PCS'),
         'lifecycle_status': data.get('lifecycle_status', '工作中'),
         'procurement_status': data.get('procurement_status', '未采购'),
-        'stock_qty': data.get('stock_qty', 0),
+        'stock_qty': 0,
         'unit_price': data.get('unit_price', 0.0),
         'total_price': data.get('total_price', 0.0),
         'lead_time_days': data.get('lead_time_days', 0),
@@ -1289,7 +1288,7 @@ def get_latest_version_number(project_id):
 def update_material_by_part_number(project_id, part_number, fields):
     """Update a material by project_id + part_number. fields is a dict of column: value."""
     allowed_fields = {
-        'procurement_status', 'stock_qty', 'unit_price', 'total_price',
+        'procurement_status', 'unit_price', 'total_price',
         'lead_time_days', 'moq', 'lifecycle_status', 'alternative_parts',
         'notes', 'datasheet_link', 'reference', 'quantity', 'description',
         'supplier', 'part_number'
@@ -1315,7 +1314,7 @@ def update_material_by_part_number(project_id, part_number, fields):
     for k, v in updates.items():
         if k == 'supplier':
             part_updates['manufacturer'] = v
-        elif k in ('procurement_status', 'stock_qty', 'unit_price', 'total_price',
+        elif k in ('procurement_status', 'unit_price', 'total_price',
                    'lead_time_days', 'moq', 'lifecycle_status', 'alternative_parts',
                    'notes', 'datasheet_link', 'description', 'part_number'):
             part_updates[k] = v
@@ -2267,7 +2266,7 @@ def execute_eco(eco_id):
             # 1) 保存现有采购/主档数据（按 part_number），升版后恢复；同时记录
             #    旧 BOM 行 part_id 供无 internal_pn（MEC）的新行复用，保持主档连续
             existing_rows = conn.execute(
-                'SELECT p.id AS part_id, p.part_number, p.procurement_status, p.stock_qty, '
+                'SELECT p.id AS part_id, p.part_number, p.procurement_status, '
                 'p.unit_price, p.total_price, p.lead_time_days, p.moq, p.lifecycle_status, '
                 'p.alternative_parts, p.notes, p.datasheet_link, p.internal_pn, p.unit '
                 'FROM bom_line bl JOIN part p ON bl.part_id = p.id '
@@ -2330,7 +2329,7 @@ def execute_eco(eco_id):
                     continue
                 ed = existing_data[mpn]
                 conn.execute('''
-                    UPDATE part SET procurement_status = ?, stock_qty = ?, unit_price = ?,
+                    UPDATE part SET procurement_status = ?, unit_price = ?,
                            total_price = ?, lead_time_days = ?, moq = ?,
                            lifecycle_status = ?, alternative_parts = ?, notes = ?,
                            datasheet_link = ?, internal_pn = ?, unit = ?,
@@ -2339,7 +2338,7 @@ def execute_eco(eco_id):
                         SELECT p.id FROM bom_line bl JOIN part p ON bl.part_id = p.id
                         WHERE bl.project_id = ? AND p.part_number = ? AND bl.is_active = 1
                     )
-                ''', (ed['procurement_status'], ed['stock_qty'], ed['unit_price'],
+                ''', (ed['procurement_status'], ed['unit_price'],
                       ed['total_price'], ed['lead_time_days'], ed['moq'],
                       ed['lifecycle_status'], ed['alternative_parts'], ed['notes'],
                       ed['datasheet_link'], ed['internal_pn'], ed['unit'],

@@ -96,3 +96,6 @@ def init_phase0_schema(conn) -> None:
         "INSERT OR IGNORE INTO warehouse (code, name, type) VALUES ('WH-MAIN', '主仓', 'main')"
     )
     conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (1)')
+
+    from .inventory import migrate_initial_stock
+    migrate_initial_stock(conn)
