@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}产品与 BOM - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-boxes"></i> 产品与 BOM</h4>
+        <small class="text-muted">成品 / 半成品及其多层 BOM 维护</small>
+    </div>
+    <a href="{{ url_for('products.new_product') }}" class="btn btn-success btn-sm">
+        <i class="bi bi-plus-lg"></i> 新增产品
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-center" method="GET" action="{{ url_for('products.list_products') }}">
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="item_type">
+                    <option value="">全部类型</option>
+                    {% for t in item_types %}
+                    <option value="{{ t }}" {{ 'selected' if item_type == t }}>{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <input type="text" class="form-control form-control-sm" name="search"
+                       placeholder="搜索内部料号/名称/描述..." value="{{ search }}">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">筛选</button>
+                <a href="{{ url_for('products.list_products') }}" class="btn btn-sm btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>产品列表</span>
+        <span class="badge bg-secondary">{{ products|length }}</span>
+    </div>
+    {% if products %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>内部料号</th>
+                    <th>名称</th>
+                    <th>描述</th>
+                    <th>类型</th>
+                    <th>分类</th>
+                    <th>BOM 来源</th>
+                    <th>BOM 行数</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in products %}
+                <tr>
+                    <td><code>{{ p.internal_pn or '-' }}</code></td>
+                    <td>
+                        <a href="{{ url_for('products.product_detail', product_id=p.id) }}">{{ p.part_number }}</a>
+                    </td>
+                    <td class="text-truncate" style="max-width: 220px;">{{ p.description or '-' }}</td>
+                    <td>
+                        <span class="badge {{ 'bg-primary' if p.item_type == '成品' else 'bg-info text-dark' }}">{{ p.item_type }}</span>
+                    </td>
+                    <td>{{ p.category or '-' }}</td>
+                    <td>
+                        {% if p.bom_source_type == 'project' %}
+                        <span class="badge bg-primary">来自项目</span>
+                        {% elif p.bom_source_type == 'custom' %}
+                        <span class="badge bg-warning text-dark">自定义</span>
+                        {% else %}
+                        <span class="badge bg-secondary">未维护</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ p.bom_line_count or 0 }}</td>
+                    <td>
+                        <a href="{{ url_for('products.product_detail', product_id=p.id) }}"
+                           class="btn btn-sm btn-outline-primary" title="查看详情">
+                            <i class="bi bi-eye"></i> 查看详情
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center py-5">
+        <i class="bi bi-inbox display-4 text-muted"></i>
+        <p class="mt-3 text-muted mb-0">暂无产品数据</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

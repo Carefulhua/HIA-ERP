@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}项目 BOM 同步预览 - {{ product.part_number }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+        <h4 class="mb-1"><i class="bi bi-arrow-repeat"></i> 项目 BOM 同步预览</h4>
+        <small class="text-muted">
+            目标产品：{{ product.part_number }}（<code>{{ product.internal_pn or '-' }}</code>，{{ product.item_type }}）
+            {% if preview.project_name %} · 项目：{{ preview.project_name }}{% endif %}
+        </small>
+    </div>
+    <a href="{{ url_for('products.product_detail', product_id=product.id) }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> 返回产品详情
+    </a>
+</div>
+
+{% if preview.target_custom %}
+<div class="alert alert-danger">
+    <i class="bi bi-exclamation-triangle"></i>
+    {{ preview.target_blocked_reason or '该产品 BOM 为自定义来源，不能从项目同步' }}
+</div>
+{% else %}
+<div class="alert alert-info">
+    项目：<strong>{{ preview.project_name }}</strong> · 将同步 {{ preview.groups|length }} 个产品
+</div>
+
+{% if preview.skip_custom %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle"></i> 以下产品 BOM 为自定义来源，将跳过同步（保留其现有自定义 BOM）：
+    <ul class="mb-0 mt-1">
+        {% for item in preview.skip_custom %}
+        <li>
+            {{ item.part_number }}
+            {% if item.description %}（{{ item.description }}）{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if preview.indent_jumps %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle"></i> 检测到缩进跳跃（已挂到最近的可用父项）：
+    <ul class="mb-0 mt-1">
+        {% for jump in preview.indent_jumps %}
+        <li>
+            {{ jump.message }}
+            <small class="text-muted">（层级 {{ jump.level }}，父项 {{ jump.parent_part_number }}）</small>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if preview.groups %}
+{% for group in preview.groups %}
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <div>
+            <strong>{{ group.part_number }}</strong>
+            <code class="ms-2">{{ group.internal_pn or '-' }}</code>
+            <span class="badge bg-info text-dark ms-2">{{ group.item_type }}</span>
+            {% if group.description %}<small class="text-muted ms-2">{{ group.description }}</small>{% endif %}
+        </div>
+        <span class="badge bg-secondary">{{ group.lines|length }} 行</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>内部料号</th>
+                    <th>料号</th>
+                    <th>描述</th>
+                    <th>单位</th>
+                    <th>类型</th>
+                    <th>用量</th>
+                    <th>合并情况</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in group.lines %}
+                <tr>
+                    <td><code>{{ line.internal_pn or '-' }}</code></td>
+                    <td>{{ line.part_number }}</td>
+                    <td>{{ line.description or '-' }}</td>
+                    <td>{{ line.unit or 'PCS' }}</td>
+                    <td>{{ line.item_type or '-' }}</td>
+                    <td>{{ line.qty }}</td>
+                    <td>
+                        {% if line.merged_count > 1 %}
+                        <span class="badge bg-warning text-dark">已合并 {{ line.merged_count }} 行</span>
+                        {% else %}
+                        <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="alert alert-secondary">没有可同步的 BOM 行。</div>
+{% endif %}
+
+<form method="POST" action="{{ url_for('products.product_sync', product_id=product.id) }}" class="d-inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="project_id" value="{{ project_id }}">
+    <button type="submit" class="btn btn-primary">
+        <i class="bi bi-check-lg"></i> 确认同步
+    </button>
+</form>
+<a href="{{ url_for('products.product_detail', product_id=product.id) }}" class="btn btn-outline-secondary ms-2">
+    返回产品详情
+</a>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}{{ product.part_number }} - 产品 BOM{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+        <h4 class="mb-1">
+            <i class="bi bi-box"></i> {{ product.part_number }}
+            <span class="badge {{ 'bg-primary' if product.item_type == '成品' else 'bg-info text-dark' }}">{{ product.item_type }}</span>
+            {% if bom and bom.source_type == 'project' %}
+            <span class="badge bg-primary">来自项目</span>
+            {% elif bom and bom.source_type == 'custom' %}
+            <span class="badge bg-warning text-dark">自定义</span>
+            {% else %}
+            <span class="badge bg-secondary">未维护</span>
+            {% endif %}
+        </h4>
+        <small class="text-muted">
+            内部料号 <code>{{ product.internal_pn or '-' }}</code>
+            {% if product.description %} · {{ product.description }}{% endif %}
+        </small>
+    </div>
+    <div>
+        <a href="{{ url_for('products.product_detail', product_id=product.id, expand=1) }}" class="btn btn-outline-info btn-sm">
+            <i class="bi bi-diagram-2"></i> 展开多层 BOM
+        </a>
+        <a href="{{ url_for('products.list_products') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> 返回产品列表
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">产品信息</div>
+    <div class="card-body">
+        <div class="row g-2 small">
+            <div class="col-md-4"><strong>内部料号：</strong><code>{{ product.internal_pn or '-' }}</code></div>
+            <div class="col-md-4"><strong>名称：</strong>{{ product.part_number }}</div>
+            <div class="col-md-4"><strong>类型：</strong>{{ product.item_type }}</div>
+            <div class="col-md-4"><strong>分类：</strong>{{ product.category or '-' }}</div>
+            <div class="col-md-4"><strong>单位：</strong>{{ product.unit or 'PCS' }}</div>
+            <div class="col-md-4"><strong>描述：</strong>{{ product.description or '-' }}</div>
+            {% if product.notes %}
+            <div class="col-12"><strong>备注：</strong>{{ product.notes }}</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-list-ul"></i> BOM 行</span>
+        <span class="badge bg-secondary">{{ lines|length }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>内部料号</th>
+                    <th>料号</th>
+                    <th>描述</th>
+                    <th>单位</th>
+                    <th>类型</th>
+                    <th>用量</th>
+                    <th>损耗率</th>
+                    <th>备注</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in lines %}
+                <tr>
+                    <td><code>{{ line.internal_pn or '-' }}</code></td>
+                    <td>
+                        <a href="{{ url_for('materials.material_detail', material_id=line.child_part_id) }}">{{ line.part_number }}</a>
+                    </td>
+                    <td class="text-truncate" style="max-width: 220px;">{{ line.description or '-' }}</td>
+                    <td>{{ line.unit or 'PCS' }}</td>
+                    <td>{{ line.item_type or '-' }}</td>
+                    <td>{{ line.qty }}</td>
+                    <td>{{ line.loss_rate }}</td>
+                    <td>{{ line.notes or '-' }}</td>
+                    <td>
+                        <form method="POST" action="{{ url_for('products.product_detail', product_id=product.id) }}" class="d-inline"
+                              onsubmit="return confirm('确定删除该 BOM 行？');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="action" value="delete_line">
+                            <input type="hidden" name="line_id" value="{{ line.id }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="删除 BOM 行">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">暂无 BOM 行，可在下方手工添加或从项目 BOM 同步。</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header"><i class="bi bi-plus-lg"></i> 手工添加 BOM 行</div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('products.product_detail', product_id=product.id) }}" class="row g-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="add_line">
+            <div class="col-md-3">
+                <label class="form-label small mb-1">子件料号或内部料号 <span class="text-danger">*</span></label>
+                <input type="text" class="form-control form-control-sm" name="child_identifier" required placeholder="料号 / 内部料号">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">用量 <span class="text-danger">*</span></label>
+                <input type="number" step="any" class="form-control form-control-sm" name="qty" value="1" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">损耗率（0-1）</label>
+                <input type="number" step="any" class="form-control form-control-sm" name="loss_rate" value="0" min="0" max="1">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">备注</label>
+                <input type="text" class="form-control form-control-sm" name="notes" placeholder="选填">
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm btn-success w-100">
+                    <i class="bi bi-plus-lg"></i> 添加 BOM 行
+                </button>
+            </div>
+        </form>
+        <small class="text-muted d-block mt-2">手工添加或删除行后，产品 BOM 来源将变为「自定义」。</small>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header"><i class="bi bi-arrow-repeat"></i> 从项目 BOM 同步</div>
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('products.product_sync', product_id=product.id) }}" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small mb-1">项目</label>
+                <select class="form-select form-select-sm" name="project_id" required>
+                    <option value="">请选择项目</option>
+                    {% for project in projects %}
+                    <option value="{{ project.id }}" {{ 'selected' if bom and bom.project_id == project.id }}>{{ project.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-auto">
+                <button type="submit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-eye"></i> 预览同步
+                </button>
+            </div>
+        </form>
+        <small class="text-muted d-block mt-2">从所选项目 BOM 生成同步预览，确认后才写入；自定义来源的产品 BOM 不会被覆盖。</small>
+    </div>
+</div>
+
+{% if expanded is not none %}
+<div class="card">
+    <div class="card-header"><i class="bi bi-diagram-2"></i> 多层 BOM 展开结果</div>
+    {% if expanded %}
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>内部料号</th>
+                    <th>料号</th>
+                    <th>描述</th>
+                    <th>单位</th>
+                    <th>类型</th>
+                    <th>总用量</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in expanded %}
+                <tr>
+                    <td><code>{{ item.internal_pn or '-' }}</code></td>
+                    <td>{{ item.part_number }}</td>
+                    <td>{{ item.description or '-' }}</td>
+                    <td>{{ item.unit or 'PCS' }}</td>
+                    <td>{{ item.item_type or '-' }}</td>
+                    <td>{{ item.qty }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-muted">展开结果为空（该产品暂无 BOM 行）。</div>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

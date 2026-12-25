@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}新增产品 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-plus-square"></i> 新增产品</h4>
+    <a href="{{ url_for('products.list_products') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> 返回产品列表
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <p class="text-muted small">仅可创建成品或半成品；内部料号由分类命名规则自动生成，无需手动填写。</p>
+        <form method="POST" action="{{ url_for('products.new_product') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">分类 <span class="text-danger">*</span></label>
+                    <select class="form-select" name="category" required>
+                        <option value="">请选择分类</option>
+                        {% for big in ['成品', '半成品'] %}
+                        {% set group = categories | selectattr('big_name', 'equalto', big) | list %}
+                        {% if group %}
+                        <optgroup label="{{ big }}">
+                            {% for c in group %}
+                            <option value="{{ c.mid_name }}">{{ c.mid_name }}（{{ c.big_name }}）</option>
+                            {% endfor %}
+                        </optgroup>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">名称（料号） <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" name="part_number" required>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label">描述</label>
+                    <input type="text" class="form-control" name="description" placeholder="选填，默认使用名称">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">单位</label>
+                    <input type="text" class="form-control" name="unit" value="PCS">
+                </div>
+                <div class="col-12">
+                    <label class="form-label">备注</label>
+                    <textarea class="form-control" name="notes" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg"></i> 创建产品
+                </button>
+                <a href="{{ url_for('products.list_products') }}" class="btn btn-outline-secondary">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -30,6 +30,9 @@ def create_app(test_config: dict | None = None) -> Flask:
     from routes.materials import materials_bp
     app.register_blueprint(materials_bp)
 
+    from routes.products import products_bp
+    app.register_blueprint(products_bp)
+
     from routes.dashboard import dashboard_bp
     app.register_blueprint(dashboard_bp)
 
