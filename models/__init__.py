@@ -2,7 +2,12 @@ from .core import *
 from .db import get_connection, transaction
 from .audit import log_audit, record_audit
 from .sequence import next_document_number
-from .schema import ensure_columns, init_phase0_schema, init_phase1_schema
+from .schema import (
+    ensure_columns,
+    init_phase0_schema,
+    init_phase1_schema,
+    init_phase2_schema,
+)
 from .inventory import (
     get_lots,
     get_or_create_main_warehouse,
@@ -16,3 +21,4 @@ from .inventory import (
 )
 from .purchasing import *
 from .products import *
+from .customers import *

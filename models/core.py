@@ -7,7 +7,7 @@ from werkzeug.security import generate_password_hash
 import naming_rules
 
 from .db import get_connection
-from .schema import init_phase0_schema, init_phase1_schema
+from .schema import init_phase0_schema, init_phase1_schema, init_phase2_schema
 
 # Procurement status enum (seven states)
 PROCUREMENT_STATUS = [
@@ -371,6 +371,7 @@ def init_db():
 
     init_phase0_schema(conn)
     init_phase1_schema(conn)
+    init_phase2_schema(conn)
     conn.commit()
     conn.close()
     ensure_admin_seeded()

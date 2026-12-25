@@ -159,3 +159,95 @@ def init_phase1_schema(conn) -> None:
         ''', (project_id,))
 
     conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (2)')
+
+
+def init_phase2_schema(conn) -> None:
+    """Create phase-2 sales/demand tables and indexes, record version 3. Idempotent inside caller transaction."""
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS customer (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            contact_person TEXT DEFAULT '',
+            phone TEXT DEFAULT '',
+            email TEXT DEFAULT '',
+            address TEXT DEFAULT '',
+            payment_terms TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            is_active INTEGER DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS sales_order (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_no TEXT NOT NULL UNIQUE,
+            customer_id INTEGER NOT NULL,
+            customer_po_no TEXT DEFAULT '',
+            order_date TEXT DEFAULT '',
+            due_date TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT '草稿',
+            notes TEXT DEFAULT '',
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (customer_id) REFERENCES customer(id)
+        )
+    ''')
+
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS sales_order_line (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            product_part_id INTEGER NOT NULL,
+            qty REAL NOT NULL,
+            unit_price REAL DEFAULT 0,
+            amount REAL DEFAULT 0,
+            due_date TEXT DEFAULT '',
+            shipped_qty REAL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT '待齐套',
+            notes TEXT DEFAULT '',
+            FOREIGN KEY (order_id) REFERENCES sales_order(id) ON DELETE CASCADE,
+            FOREIGN KEY (product_part_id) REFERENCES part(id)
+        )
+    ''')
+
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS demand (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            order_line_id INTEGER NOT NULL,
+            part_id INTEGER NOT NULL,
+            qty REAL NOT NULL,
+            fulfilled_qty REAL NOT NULL DEFAULT 0,
+            required_date TEXT DEFAULT '',
+            level INTEGER DEFAULT 0,
+            path TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (order_id) REFERENCES sales_order(id) ON DELETE CASCADE,
+            FOREIGN KEY (order_line_id) REFERENCES sales_order_line(id) ON DELETE CASCADE,
+            FOREIGN KEY (part_id) REFERENCES part(id)
+        )
+    ''')
+
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS reservation (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            demand_id INTEGER NOT NULL,
+            lot_id INTEGER,
+            qty REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (demand_id) REFERENCES demand(id) ON DELETE CASCADE
+        )
+    ''')
+
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_so_customer ON sales_order(customer_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_sol_order ON sales_order_line(order_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_demand_order ON demand(order_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_demand_line ON demand(order_line_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_demand_part ON demand(part_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_resv_demand ON reservation(demand_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_resv_lot ON reservation(lot_id)')
+
+    conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (3)')
