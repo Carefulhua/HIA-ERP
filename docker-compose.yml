@@ -1,0 +1,12 @@
+services:
+  material-manager:
+    build: .
+    container_name: material-manager
+    restart: unless-stopped
+    ports:
+      - "8000:5000"
+    environment:
+      MATERIAL_PASSWORD: "test123"
+    volumes:
+      - "./data:/app/data"
+      - "../BOM Master:/BOM Master"

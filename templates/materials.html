@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}物料清单 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-table"></i> 物料清单</h4>
+    <div>
+        <small class="text-muted me-3">共 {{ total }} 个物料</small>
+        <a href="{{ url_for('materials.new_material') }}" class="btn btn-success btn-sm">
+            <i class="bi bi-plus-lg"></i> 新增物料
+        </a>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-center" method="GET">
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="project_id">
+                    <option value="">全部项目</option>
+                    {% for p in projects %}
+                    <option value="{{ p.id }}" {{ 'selected' if current_project_id == p.id }}>{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="category">
+                    <option value="">全部分类</option>
+                    {% for c in category_list %}
+                    <option value="{{ c }}" {{ 'selected' if current_category == c }}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <input type="text" class="form-control form-control-sm" name="search" placeholder="搜索名称/描述..." value="{{ current_search or '' }}">
+            </div>
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="status">
+                    <option value="">全部采购状态</option>
+                    {% for s in ['未采购','询价中','已报价','已下单','在途','已到货','已质检'] %}
+                    <option value="{{ s }}" {{ 'selected' if current_status == s }}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="lifecycle">
+                    <option value="">全部生命周期</option>
+                    {% for lc in lifecycle_list %}
+                    <option value="{{ lc }}" {{ 'selected' if current_lifecycle == lc }}>{{ lc }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">筛选</button>
+                <a href="{{ url_for('materials.list_materials') }}" class="btn btn-sm btn-outline-secondary">重置</a>
+            </div>
+            <div class="col-auto ms-auto">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" name="show_inactive" value="1" id="showInactive" {{ 'checked' if show_inactive }}>
+                    <label class="form-check-label" for="showInactive">显示已作废</label>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Material Table -->
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>项目</th>
+                    <th>内部料号</th>
+                    <th>名称</th>
+                    <th>描述</th>
+                    <th>用量</th>
+                    <th>单位</th>
+                    <th>供应商</th>
+                    <th>生命周期</th>
+                    <th>采购状态</th>
+                    <th>库存</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in materials %}
+                <tr class="{{ 'table-secondary' if not m.is_active }}">
+                    <td><span class="badge bg-primary">{{ m.project_name }}</span></td>
+                    <td><code>{{ m.internal_pn or m.item_no }}</code></td>
+                    <td><a href="{{ url_for('materials.material_detail', material_id=m.id) }}">{{ m.part_number }}</a>{% if m.approval_status == 'pending' %} <span class="badge bg-warning text-dark">待审批</span>{% elif m.approval_status == 'rejected' %} <span class="badge bg-danger">已驳回</span>{% elif not m.is_active %} <span class="badge bg-danger">已作废</span>{% endif %}</td>
+                    <td class="text-truncate" style="max-width: 200px;">{{ m.description or '-' }}</td>
+                    <td>{{ m.quantity }}</td>
+                    <td>{{ m.unit or 'PCS' }}</td>
+                    <td>{{ m.supplier or '-' }}</td>
+                    <td><span class="badge {{ 'bg-success' if m.lifecycle_status == '已发布' else 'bg-warning text-dark' if m.lifecycle_status == '工作中' else 'bg-secondary' }}">{{ m.lifecycle_status or '-' }}</span></td>
+                    <td><span class="status-badge status-{{ m.procurement_status }}">{{ m.procurement_status }}</span></td>
+                    <td>
+                        <a href="{{ url_for('materials.material_detail', material_id=m.id) }}" class="btn btn-sm btn-outline-primary" title="查看详情">
+                            <i class="bi bi-eye"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Pagination -->
+{% if total_pages > 1 %}
+<nav class="mt-3">
+    <ul class="pagination justify-content-center">
+        {% for p in range(1, total_pages + 1) %}
+        <li class="page-item {{ 'active' if p == page }}">
+            <a class="page-link" href="?page={{ p }}{{ '&project_id=' + current_project_id|string if current_project_id }}{{ '&category=' + current_category if current_category }}{{ '&status=' + current_status if current_status }}{{ '&lifecycle=' + current_lifecycle if current_lifecycle }}{{ '&search=' + current_search if current_search }}{{ '&show_inactive=1' if show_inactive }}">
+                {{ p }}
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+</nav>
+{% endif %}
+
+{% if not materials %}
+<div class="text-center py-5">
+    <i class="bi bi-inbox display-4 text-muted"></i>
+    <p class="mt-3 text-muted">暂无物料数据</p>
+</div>
+{% endif %}
+{% endblock %}

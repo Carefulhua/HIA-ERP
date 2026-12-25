@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}供应商管理 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-building"></i> 供应商管理</h4>
+    <a href="{{ url_for('suppliers.create_supplier') }}" class="btn btn-success">
+        <i class="bi bi-plus-lg"></i> 新增供应商
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form class="row g-2 mb-3" method="GET">
+            <div class="col-auto flex-grow-1">
+                <input type="text" class="form-control" name="search" placeholder="搜索供应商名称/联系人..." value="{{ search or '' }}">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> 搜索</button>
+                {% if search %}
+                <a href="{{ url_for('suppliers.list_suppliers') }}" class="btn btn-outline-secondary">重置</a>
+                {% endif %}
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>名称</th>
+                        <th>联系人</th>
+                        <th>电话</th>
+                        <th>邮箱</th>
+                        <th>评分</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in suppliers %}
+                    <tr>
+                        <td><strong>{{ s.name }}</strong></td>
+                        <td>{{ s.contact_person or '-' }}</td>
+                        <td>{{ s.phone or '-' }}</td>
+                        <td>{{ s.email or '-' }}</td>
+                        <td>
+                            {% if s.rating > 0 %}
+                            {% for i in range(s.rating) %}⭐{% endfor %}
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('suppliers.edit_supplier', id=s.id) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-pencil"></i> 编辑
+                            </a>
+                            <form method="POST" action="{{ url_for('suppliers.delete_supplier', id=s.id) }}" class="d-inline" data-confirm="确定删除供应商 {{ s.name }}？">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-trash"></i> 删除
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">
+                            <i class="bi bi-building fs-3"></i>
+                            <p class="mt-2">暂无供应商，点击"新增供应商"添加。</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

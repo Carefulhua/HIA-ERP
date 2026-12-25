@@ -1,0 +1,9 @@
+data/
+venv/
+__pycache__/
+*.pyc
+*.db
+docs/
+Dockerfile
+.dockerignore
+docker-compose.yml

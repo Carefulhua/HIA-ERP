@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}PLM 零件详情 - {{ part.mpn }}{% endblock %}
+{% block content %}
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('plm.plm_list') }}">物料主档</a></li>
+        <li class="breadcrumb-item active">{{ part.mpn }}</li>
+    </ol>
+</nav>
+
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">{{ part.name or '无名称' }}</h5>
+        <span class="badge bg-secondary">{{ part.internal_pn }}</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <table class="table table-sm">
+                    <tr><th style="width:120px">内部料号</th><td><code>{{ part.internal_pn }}</code></td></tr>
+                    <tr><th>制造商料号</th><td><code>{{ part.mpn }}</code></td></tr>
+                    <tr><th>名称</th><td>{{ part.name }}</td></tr>
+                    <tr><th>制造商</th><td>{{ part.manufacturer }}</td></tr>
+                    <tr><th>分类</th><td><span class="badge bg-info">{{ part.category }}</span></td></tr>
+                    <tr><th>封装</th><td><code>{{ part.footprint or '-' }}</code></td></tr>
+                    <tr><th>封装库</th><td>{{ part.footprint_lib or '-' }}</td></tr>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <table class="table table-sm">
+                    <tr><th style="width:120px">状态</th><td>
+                        {% if part.status == '已发布' %}
+                        <span class="badge bg-success">已发布</span>
+                        {% elif part.status == '工作中' %}
+                        <span class="badge bg-warning text-dark">工作中</span>
+                        {% elif part.status == '停产' or part.status == 'EOL' %}
+                        <span class="badge bg-danger">停产</span>
+                        {% else %}
+                        <span class="badge bg-secondary">{{ part.status }}</span>
+                        {% endif %}
+                    </td></tr>
+                    <tr><th>对象类型</th><td>{{ part.object_type }}</td></tr>
+                    <tr><th>单位</th><td>{{ part.unit }}</td></tr>
+                    <tr><th>项目名称</th><td>{{ part.project_name }}</td></tr>
+                    <tr><th>备注</th><td>{{ part.notes }}</td></tr>
+                </table>
+            </div>
+            <div class="col-12">
+                <h6>规格</h6>
+                <pre class="bg-light p-3 rounded" style="white-space:pre-wrap">{{ part.spec }}</pre>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if related %}
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="bi bi-link-45deg"></i> 关联的BOM物料</h5>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr><th>项目</th><th>名称</th><th>描述</th><th>供应商</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for r in related %}
+                <tr>
+                    <td>{{ r.project_name }}</td>
+                    <td><code>{{ r.part_number }}</code></td>
+                    <td>{{ r.description }}</td>
+                    <td>{{ r.supplier }}</td>
+                    <td><a href="{{ url_for('materials.material_detail', material_id=r.id) }}" class="btn btn-sm btn-outline-primary">查看</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

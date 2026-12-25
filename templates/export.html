@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}导出报表 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-download"></i> 导出报表</h4>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">导出设置</div>
+            <div class="card-body">
+                <form action="{{ url_for('export.download') }}" method="GET">
+                    <div class="mb-3">
+                        <label class="form-label">选择项目</label>
+                        <select class="form-select" name="project_id">
+                            <option value="">全部项目</option>
+                            {% for p in projects %}
+                            <option value="{{ p.id }}">{{ p.name }} ({{ p.material_count }} 个物料)</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">采购状态筛选（可选）</label>
+                        <select class="form-select" name="status">
+                            <option value="">全部状态</option>
+                            {% for s in status_list %}
+                            <option value="{{ s }}">{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">导出格式</label>
+                        <div class="d-flex gap-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="format" value="xlsx" id="formatXlsx" checked>
+                                <label class="form-check-label" for="formatXlsx">
+                                    <i class="bi bi-file-earmark-excel text-success"></i> Excel (.xlsx)
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="format" value="csv" id="formatCsv">
+                                <label class="form-check-label" for="formatCsv">
+                                    <i class="bi bi-file-earmark-text text-primary"></i> CSV (.csv)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-download"></i> 生成报表并下载
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-3">
+            <div class="card-header">导出的字段</div>
+            <div class="card-body">
+                <p class="text-muted mb-2">报表包含以下字段：</p>
+                <div class="row">
+                    <div class="col-6">
+                        <ul class="list-unstyled small">
+                            <li><i class="bi bi-check2 text-success"></i> 项目</li>
+                            <li><i class="bi bi-check2 text-success"></i> 料号</li>
+                            <li><i class="bi bi-check2 text-success"></i> 描述</li>
+                            <li><i class="bi bi-check2 text-success"></i> 用量</li>
+                            <li><i class="bi bi-check2 text-success"></i> 位号</li>
+                            <li><i class="bi bi-check2 text-success"></i> 供应商</li>
+                        </ul>
+                    </div>
+                    <div class="col-6">
+                        <ul class="list-unstyled small">
+                            <li><i class="bi bi-check2 text-success"></i> 采购状态</li>
+                            <li><i class="bi bi-check2 text-success"></i> 库存数量</li>
+                            <li><i class="bi bi-check2 text-success"></i> 单价 / 总价</li>
+                            <li><i class="bi bi-check2 text-success"></i> 交期 / MOQ</li>
+                            <li><i class="bi bi-check2 text-success"></i> 生命周期</li>
+                            <li><i class="bi bi-check2 text-success"></i> 替代料 / 备注</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

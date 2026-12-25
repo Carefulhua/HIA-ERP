@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}版本历史 - {{ project.name }} - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-clock-history"></i> 版本历史 - {{ project.name }}</h4>
+        <small class="text-muted">共 {{ versions|length }} 个版本</small>
+    </div>
+    <div>
+        <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-outline-primary">
+            <i class="bi bi-arrow-left"></i> 返回项目
+        </a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>版本</th>
+                    <th>文件</th>
+                    <th>物料数</th>
+                    <th>变更概览</th>
+                    <th>时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for v in versions %}
+                <tr>
+                    <td><strong>V{{ v.version_number }}</strong></td>
+                    <td><small class="text-muted">{{ v.file_name or '-' }}</small></td>
+                    <td>{{ v.material_count }}</td>
+                    <td>
+                        {% if v.changes_json.added_count or v.changes_json.removed_count or v.changes_json.modified_count %}
+                        <span class="small">
+                            {% if v.changes_json.added_count %}
+                            <span class="text-success">+{{ v.changes_json.added_count }} 新增</span>
+                            {% endif %}
+                            {% if v.changes_json.removed_count %}
+                            <span class="text-danger">-{{ v.changes_json.removed_count }} 移除</span>
+                            {% endif %}
+                            {% if v.changes_json.modified_count %}
+                            <span class="text-warning">~{{ v.changes_json.modified_count }} 修改</span>
+                            {% endif %}
+                        </span>
+                        {% else %}
+                        <span class="text-muted small">初始版本</span>
+                        {% endif %}
+                    </td>
+                    <td><small class="text-muted">{{ v.created_at[:16] }}</small></td>
+                    <td>
+                        {% if v.version_number > 1 %}
+                        <a href="{{ url_for('projects.version_compare', project_id=project.id, v1=v.version_number-1, v2=v.version_number) }}" class="btn btn-sm btn-outline-info">
+                            <i class="bi bi-diff"></i> 对比上一版
+                        </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">暂无版本记录</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mt-3">
+    <div class="card-header">自定义版本对比</div>
+    <div class="card-body">
+        <form class="row g-3 align-items-end" method="GET" action="{{ url_for('projects.version_compare', project_id=project.id) }}">
+            <div class="col-auto">
+                <label class="form-label">旧版本</label>
+                <select class="form-select" name="v1">
+                    {% for v in versions|reverse %}
+                    <option value="{{ v.version_number }}" {% if v.version_number == 1 %}selected{% endif %}>
+                        V{{ v.version_number }} ({{ v.created_at[:10] }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label">新版本</label>
+                <select class="form-select" name="v2">
+                    {% for v in versions %}
+                    <option value="{{ v.version_number }}" {% if loop.first %}selected{% endif %}>
+                        V{{ v.version_number }} ({{ v.created_at[:10] }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-diff"></i> 对比</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

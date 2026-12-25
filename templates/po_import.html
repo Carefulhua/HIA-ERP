@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Excel导入采购订单{% endblock %}
+{% block content %}
+
+{% if result %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-check-circle"></i> 导入结果</h4>
+    <a href="{{ url_for('po.import_po') }}" class="btn btn-outline-primary">
+        <i class="bi bi-arrow-left"></i> 继续导入
+    </a>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        {% if result.created %}
+        <div class="card mb-3">
+            <div class="card-header text-bg-success">
+                <i class="bi bi-check-circle"></i> 成功创建 {{ result.created|length }} 个采购订单
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>订单号</th>
+                            <th>供应商</th>
+                            <th>物料数</th>
+                            <th>总金额</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for po in result.created %}
+                        <tr>
+                            <td><code>{{ po.order_number }}</code></td>
+                            <td>{{ po.supplier }}</td>
+                            <td>{{ po.items_count }}</td>
+                            <td>{{ '%.2f'|format(po.total) }}</td>
+                            <td><a href="{{ url_for('po.list_pos') }}" class="btn btn-sm btn-outline-primary">查看</a></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if result.missing_suppliers %}
+        <div class="alert alert-warning">
+            <strong>不存在的供应商：</strong>{{ result.missing_suppliers|join(', ') }}
+        </div>
+        {% endif %}
+
+        {% if result.missing_projects %}
+        <div class="alert alert-warning">
+            <strong>不存在的项目：</strong>{{ result.missing_projects|join(', ') }}
+        </div>
+        {% endif %}
+
+        {% if result.errors %}
+        <div class="alert alert-danger">
+            <strong>导入错误：</strong>
+            <ul class="mb-0">
+                {% for e in result.errors %}
+                <li>{{ e }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <div class="text-muted small">共处理 {{ result.total_rows }} 行数据</div>
+    </div>
+</div>
+
+{% else %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-file-earmark-excel"></i> Excel导入采购订单</h4>
+    <a href="{{ url_for('po.create_po') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-plus-lg"></i> 手动创建
+    </a>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">上传Excel文件</div>
+    <div class="card-body">
+        <form method="POST" enctype="multipart/form-data">
+            <div class="mb-3">
+                <label class="form-label">选择Excel文件</label>
+                <input type="file" class="form-control" name="file" accept=".xlsx,.xls" required>
+            </div>
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-upload"></i> 导入
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">Excel格式说明</div>
+    <div class="card-body">
+        <p class="text-muted">第一行为表头，支持以下列（不区分顺序）：</p>
+        <table class="table table-sm table-bordered" style="max-width:600px">
+            <thead class="table-light">
+                <tr><th style="width:120px">列名</th><th>说明</th><th>必填</th></tr>
+            </thead>
+            <tbody>
+                <tr><td>供应商</td><td>系统中已存在的供应商名称</td><td>是</td></tr>
+                <tr><td>料号</td><td>物料料号</td><td>是</td></tr>
+                <tr><td>数量</td><td>采购数量</td><td>否（默认1）</td></tr>
+                <tr><td>单价</td><td>单价</td><td>否（默认0）</td></tr>
+                <tr><td>描述</td><td>物料描述</td><td>否</td></tr>
+                <tr><td>项目</td><td>项目名称</td><td>否</td></tr>
+                <tr><td>备注</td><td>订单备注</td><td>否</td></tr>
+                <tr><td>下单日期</td><td>格式 YYYY-MM-DD</td><td>否（默认当天）</td></tr>
+                <tr><td>预计到货</td><td>格式 YYYY-MM-DD</td><td>否</td></tr>
+            </tbody>
+        </table>
+        <p class="text-muted small mb-0">相同供应商+项目+下单日期的行会自动归为同一个采购订单。</p>
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}

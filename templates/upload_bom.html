@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}导入BOM - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-upload"></i> 导入BOM</h4>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">上传BOM Excel文件</div>
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <!-- File selection -->
+                    <div class="mb-3">
+                        <label class="form-label">选择BOM文件（.xlsx）</label>
+                        <input type="file" class="form-control" name="bom_file" accept=".xlsx,.xls" required>
+                        <div class="form-text">支持MEC格式（Item, Qty, Ref, Part#, Supplier, Desc, Part）和Thor格式（Item, Qty, Ref, Part, Part#, Desc, Supplier）。上传后将创建一个新项目，后续 BOM 变更请通过工程变更 BOM升版 操作。</div>
+                    </div>
+
+                    <!-- New project name -->
+                    <div class="mb-3">
+                        <label class="form-label">新项目名称</label>
+                        <input type="text" class="form-control" name="project_name" placeholder="留空则自动从文件名识别">
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-cloud-upload"></i> 上传并导入
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-3">
+            <div class="card-header">支持的BOM格式说明</div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h6>MEC格式（自动识别）</h6>
+                        <table class="table table-sm table-bordered">
+                            <tr><td>Item</td><td>序号</td></tr>
+                            <tr><td>Quantity</td><td>用量</td></tr>
+                            <tr><td>Reference</td><td>位号</td></tr>
+                            <tr><td>Part Number</td><td>料号</td></tr>
+                            <tr><td>Supplier</td><td>供应商</td></tr>
+                            <tr><td>Description</td><td>描述</td></tr>
+                            <tr><td>Part</td><td>简称/替代</td></tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <h6>Thor格式（自动识别）</h6>
+                        <table class="table table-sm table-bordered">
+                            <tr><td>Item</td><td>序号</td></tr>
+                            <tr><td>Quantity</td><td>用量</td></tr>
+                            <tr><td>Reference</td><td>位号</td></tr>
+                            <tr><td>Part</td><td>简称/别名</td></tr>
+                            <tr><td>Part Number</td><td>料号</td></tr>
+                            <tr><td>Description</td><td>描述</td></tr>
+                            <tr><td>Supplier</td><td>供应商</td></tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

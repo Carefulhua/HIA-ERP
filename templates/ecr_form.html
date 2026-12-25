@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}{{ ecr_types[req_type] }}申请 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <h4 class="card-title mb-4"><i class="bi bi-diagram-3"></i> {{ ecr_types[req_type] }}（ECR）</h4>
+
+                <ul class="nav nav-tabs mb-4">
+                    {% for t, label in ecr_types.items() %}
+                    <li class="nav-item">
+                        <a class="nav-link {{ 'active' if t == req_type }}"
+                           href="{{ url_for('changes.new_ecr', type=t) }}">{{ label }}</a>
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                <form method="POST" {% if req_type == 'upgrade' and not upgrade_preview %}enctype="multipart/form-data"{% endif %}>
+                    {% if line %}
+                    <div class="alert alert-secondary">
+                        <strong>目标 BOM 行</strong>：{{ line.project_name }} ·
+                        {{ line.part_number }}{% if line.internal_pn %}（{{ line.internal_pn }}）{% endif %}
+                        · 数量 {{ line.quantity }}{% if line.reference %} · 位号 {{ line.reference }}{% endif %}
+                    </div>
+                    {% elif req_type == 'replace' %}
+                    <div class="mb-3">
+                        <label class="form-label">项目</label>
+                        <select class="form-select" id="projSel" onchange="loadLines()">
+                            <option value="">请选择项目</option>
+                            {% for p in projects %}
+                            <option value="{{ p.id }}" {{ 'selected' if preset_project_id == p.id }}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">BOM 行</label>
+                        <select class="form-select" id="lineSel" name="bom_line_id">
+                            <option value="">请先选择项目</option>
+                        </select>
+                    </div>
+                    {% endif %}
+
+                    {% if req_type == 'upgrade' and not upgrade_preview %}
+                    <div class="alert alert-info">
+                        上传新版 BOM 文件后，系统将自动解析并与当前项目 BOM 对比，
+                        展示 <strong>新增 / 移除 / 修改</strong> 三部分前后差异，确认后提交 ECR。
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">项目</label>
+                        <select class="form-select" name="project_id" required>
+                            <option value="">请选择项目</option>
+                            {% for p in projects %}
+                            <option value="{{ p.id }}" {{ 'selected' if preset_project_id == p.id }}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">新版 BOM 文件</label>
+                        <input type="file" class="form-control" name="bom_file" accept=".xlsx,.xls" required>
+                        <div class="form-text">支持 MEC / AICM 格式 Excel（.xlsx/.xls）</div>
+                    </div>
+                    {% endif %}
+
+                    {% if req_type == 'upgrade' and upgrade_preview %}
+                    {% set up = upgrade_preview %}
+                    <div class="mb-3">
+                        <label class="form-label">项目</label>
+                        <select class="form-select" name="project_id" disabled>
+                            {% for p in projects %}
+                            <option value="{{ p.id }}" {{ 'selected' if preset_project_id == p.id }}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="hidden" name="project_id" value="{{ preset_project_id }}">
+                        <input type="hidden" name="confirm" value="1">
+                        <input type="hidden" name="saved_file" value="{{ up.saved_file }}">
+                    </div>
+                    <div class="alert alert-secondary">
+                        <i class="bi bi-file-earmark-excel"></i> {{ up.file_name }}
+                        <span class="badge bg-secondary ms-2">{{ up.fmt }}</span>
+                        <span class="badge bg-info text-dark ms-1">新 BOM {{ up.materials|length }} 行</span>
+                    </div>
+                    <div class="row text-center mb-3">
+                        <div class="col-4">
+                            <div class="fs-4 fw-bold text-success">{{ up.diff.added_count }}</div>
+                            <div class="text-muted small">新增</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="fs-4 fw-bold text-danger">{{ up.diff.removed_count }}</div>
+                            <div class="text-muted small">移除</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="fs-4 fw-bold text-warning">{{ up.diff.modified_count }}</div>
+                            <div class="text-muted small">修改</div>
+                        </div>
+                    </div>
+                    {% if up.diff.added %}
+                    <h6 class="text-success"><i class="bi bi-plus-circle"></i> 新增</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead><tr><th>名称</th><th>内部料号</th><th>分类</th><th>供应商料号</th><th>供应商</th><th>规格</th><th>Qty</th></tr></thead>
+                        <tbody>
+                            {% for pn in up.diff.added %}
+                            {% set m = up.new_snapshot[pn] %}
+                            <tr><td>{{ pn }}</td><td>{{ m.internal_pn }}</td><td>{{ m.category }}</td><td>{{ m.supplier_pn }}</td><td>{{ m.supplier }}</td><td>{{ m.description }}</td><td>{{ m.quantity }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                    {% if up.diff.removed %}
+                    <h6 class="text-danger"><i class="bi bi-dash-circle"></i> 移除</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead><tr><th>名称</th><th>内部料号</th><th>分类</th><th>供应商料号</th><th>供应商</th><th>规格</th><th>Qty</th></tr></thead>
+                        <tbody>
+                            {% for pn in up.diff.removed %}
+                            {% set m = up.old_snapshot[pn] %}
+                            <tr><td>{{ pn }}</td><td>{{ m.internal_pn }}</td><td>{{ m.category }}</td><td>{{ m.supplier_pn }}</td><td>{{ m.supplier }}</td><td>{{ m.description }}</td><td>{{ m.quantity }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                    {% if up.diff.modified %}
+                    <h6 class="text-warning"><i class="bi bi-arrow-left-right"></i> 修改</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead><tr><th>名称</th><th>字段</th><th>原值</th><th>新值</th></tr></thead>
+                        <tbody>
+                            {% for mod in up.diff.modified %}
+                            {% for k, v in mod.changes.items() %}
+                            <tr>
+                                <td>{{ mod.part_number }}{% if loop.index0 == 0 %}{% endif %}</td>
+                                <td>{{ bom_field_labels.get(k, k) }}</td>
+                                <td>{{ v.old }}</td>
+                                <td class="text-success fw-bold">{{ v.new }}</td>
+                            </tr>
+                            {% endfor %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                    {% endif %}
+
+                    {% if req_type == 'replace' %}
+                    <div class="mb-3">
+                        <label class="form-label">替换为（主档搜索）</label>
+                        <input type="text" class="form-control" id="partQ" placeholder="输入名称/描述/内部料号/MPN 搜索..."
+                               oninput="searchParts(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}">
+                        <input type="hidden" name="new_part_id" id="partId">
+                        <select class="form-select mt-2" id="partSel" size="6" onchange="pickPart(this)">
+                            <option value="">-- 搜索结果 --</option>
+                        </select>
+                        <div class="form-text" id="partHint" data-default="搜索并选择替换后的物料">搜索并选择替换后的物料</div>
+                    </div>
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label class="form-label">变更理由</label>
+                        <textarea class="form-control" name="reason" rows="2" placeholder="如：客户要求降本替换 / 用量变更"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-send"></i>
+                        {% if req_type == 'upgrade' %}
+                            {% if upgrade_preview %}确认提交升版 ECR{% else %}上传并对比{% endif %}
+                        {% else %}提交 ECR{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let searchTimer = null;
+let linesCache = [];
+
+function searchParts(q) {
+    clearTimeout(searchTimer);
+    if (!q.trim()) {
+        const sel = document.getElementById('partSel');
+        sel.innerHTML = '<option value="">-- 搜索结果 --</option>';
+        clearPick();
+        return;
+    }
+    searchTimer = setTimeout(() => {
+        fetch(`{{ url_for('changes.api_parts') }}?q=${encodeURIComponent(q)}`)
+            .then(r => r.json())
+            .then(items => {
+                const sel = document.getElementById('partSel');
+                if (items.length) {
+                    sel.innerHTML = items.map(p => `<option value="${p.id}">${p.internal_pn || ''} | ${p.part_number} | ${(p.description || '').slice(0, 30)}</option>`).join('');
+                    sel.selectedIndex = 0;          // 自动选中第一项
+                    pickPart(sel, items[0]);        // 立即回填 hidden 并显示已选提示
+                } else {
+                    sel.innerHTML = '<option value="">无匹配结果</option>';
+                    clearPick();
+                }
+            });
+    }, 300);
+}
+
+function pickPart(sel) {
+    const hidden = document.getElementById('partId');
+    hidden.value = sel.value;
+    const label = sel.options[sel.selectedIndex];
+    const hint = document.getElementById('partHint');
+    if (sel.value && label && sel.value !== '') {
+        hint.className = 'mt-2 form-text text-success';
+        hint.innerHTML = `<i class="bi bi-check-circle"></i> 已选择：${label.text}（编号 ${sel.value}）`;
+    } else {
+        hint.className = 'mt-2 form-text';
+        hint.innerHTML = hint.dataset.default || '物料不存在？请先发起「新增物料申请」入主档';
+    }
+}
+
+function clearPick() {
+    document.getElementById('partId').value = '';
+    const hint = document.getElementById('partHint');
+    hint.className = 'mt-2 form-text';
+    hint.innerHTML = hint.dataset.default || '物料不存在？请先发起「新增物料申请」入主档';
+}
+
+function loadLines() {
+    const pid = document.getElementById('projSel').value;
+    const lineSel = document.getElementById('lineSel');
+    lineSel.innerHTML = '<option value="">加载中...</option>';
+    if (!pid) { lineSel.innerHTML = '<option value="">请先选择项目</option>'; return; }
+    fetch(`{{ url_for('changes.api_lines') }}?project_id=${pid}`)
+        .then(r => r.json())
+        .then(items => {
+            linesCache = items;
+            lineSel.innerHTML = '<option value="">请选择 BOM 行</option>' +
+                items.map(l => `<option value="${l.bom_line_id}">${l.internal_pn || ''} | ${l.part_number} | 数量 ${l.quantity}</option>`).join('');
+        });
+}
+</script>
+{% endblock %}

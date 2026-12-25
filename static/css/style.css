@@ -1,0 +1,121 @@
+:root {
+    --primary: #1a73e8;
+    --primary-dark: #1557b0;
+    --sidebar-width: 240px;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    background-color: #f5f7fa;
+    color: #333;
+    min-height: 100vh;
+}
+
+.navbar {
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.navbar-brand {
+    font-weight: 600;
+    font-size: 1.2rem;
+}
+
+.card {
+    border: none;
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    margin-bottom: 1rem;
+}
+
+.card:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+}
+
+.card-header {
+    background: white;
+    border-bottom: 1px solid #eee;
+    border-radius: 10px 10px 0 0 !important;
+    font-weight: 600;
+}
+
+.stat-card {
+    border-left: 4px solid var(--primary);
+    transition: transform 0.15s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-2px);
+}
+
+.stat-card .stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.stat-card .stat-label {
+    font-size: 0.85rem;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.status-未采购 { background: #e0e0e0; color: #666; }
+.status-询价中 { background: #cce5ff; color: #004085; }
+.status-已报价 { background: #fff3cd; color: #856404; }
+.status-已下单 { background: #e8d5f5; color: #6a1b9a; }
+.status-在途   { background: #ffe0b2; color: #e65100; }
+.status-已到货 { background: #d4edda; color: #155724; }
+.status-已质检 { background: #d1ecf1; color: #0c5460; }
+
+.lifecycle-Active { color: #155724; font-weight: 500; }
+.lifecycle-EOL { color: #721c24; font-weight: 500; }
+.lifecycle-NRND { color: #856404; font-weight: 500; }
+.lifecycle-Obsolete { color: #666; }
+.lifecycle-Preview { color: #004085; font-weight: 500; }
+
+.table th {
+    font-weight: 600;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: #666;
+    border-top: none;
+}
+
+.table td {
+    vertical-align: middle;
+}
+
+.pagination .page-link {
+    border-radius: 5px;
+    margin: 0 2px;
+}
+
+.form-label {
+    font-weight: 500;
+    font-size: 0.9rem;
+    color: #555;
+}
+
+/* Dashboard */
+.chart-container {
+    position: relative;
+    height: 300px;
+    width: 100%;
+}
+
+@media (max-width: 768px) {
+    .stat-card .stat-value {
+        font-size: 1.5rem;
+    }
+}

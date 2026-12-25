@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}版本对比 - {{ project.name }} - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-diff"></i> 版本对比 - {{ project.name }}</h4>
+        <small class="text-muted">
+            V{{ v1.version_number }} ({{ v1.created_at[:16] }})
+            →
+            V{{ v2.version_number }} ({{ v2.created_at[:16] }})
+        </small>
+    </div>
+    <div>
+        <a href="{{ url_for('projects.version_history', project_id=project.id) }}" class="btn btn-outline-primary">
+            <i class="bi bi-clock-history"></i> 版本历史
+        </a>
+    </div>
+</div>
+
+{% set c = v2.changes_json %}
+
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card text-center border-success">
+            <div class="card-body">
+                <h5 class="text-success"><i class="bi bi-plus-circle"></i> {{ c.added_count }}</h5>
+                <small class="text-muted">新增</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center border-danger">
+            <div class="card-body">
+                <h5 class="text-danger"><i class="bi bi-dash-circle"></i> {{ c.removed_count }}</h5>
+                <small class="text-muted">移除</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center border-warning">
+            <div class="card-body">
+                <h5 class="text-warning"><i class="bi bi-pencil"></i> {{ c.modified_count }}</h5>
+                <small class="text-muted">修改</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if c.added %}
+<div class="card mb-3 border-success">
+    <div class="card-header text-success">
+        <i class="bi bi-plus-circle"></i> 新增物料 ({{ c.added|length }})
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>名称</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pn in c.added %}
+                <tr class="table-success">
+                    <td><code>{{ pn }}</code></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if c.removed %}
+<div class="card mb-3 border-danger">
+    <div class="card-header text-danger">
+        <i class="bi bi-dash-circle"></i> 移除物料 ({{ c.removed|length }})
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>名称</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pn in c.removed %}
+                <tr class="table-danger">
+                    <td><code>{{ pn }}</code></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if c.modified %}
+<div class="card mb-3 border-warning">
+    <div class="card-header text-warning">
+        <i class="bi bi-pencil"></i> 修改物料 ({{ c.modified|length }})
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>名称</th>
+                    <th>字段</th>
+                    <th>旧值</th>
+                    <th>新值</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in c.modified %}
+                <tr>
+                    <td><code>{{ m.part_number }}</code></td>
+                    <td>
+                        {% for field, change in m.changes.items() %}
+                        <div class="mb-1">{{ bom_field_labels.get(field, field) }}</div>
+                        {% endfor %}
+                    </td>
+                    <td>
+                        {% for field, change in m.changes.items() %}
+                        <div class="mb-1 text-danger"><del>{{ change.old }}</del></div>
+                        {% endfor %}
+                    </td>
+                    <td>
+                        {% for field, change in m.changes.items() %}
+                        <div class="mb-1 text-success">{{ change.new }}</div>
+                        {% endfor %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if not c.added and not c.removed and not c.modified %}
+<div class="alert alert-info">两个版本之间没有差异。</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}ECR {{ ecr.ecr_number }} - 物料管理系统{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="card-title mb-0">
+                        <i class="bi bi-diagram-3"></i>
+                        {{ ecr_types.get(ecr.request_type, ecr.request_type) }}
+                        <code>{{ ecr.ecr_number }}</code>
+                    </h4>
+                    <span class="badge bg-{{ 'warning text-dark' if ecr.status == 'pending' else 'success' if ecr.status == 'approved' else 'danger' }} fs-6">
+                        {{ '待审批' if ecr.status == 'pending' else '已通过' if ecr.status == 'approved' else '已驳回' }}
+                    </span>
+                </div>
+
+                <table class="table table-sm">
+                    <tbody>
+                        <tr><th style="width:120px">项目</th><td>{{ ecr.project_name or '-' }}</td></tr>
+                        {% if ecr.request_type == 'replace' %}
+                        <tr><th>原物料</th><td>{{ ecr.changes_json.old_part_number }}（{{ ecr.part_number }}）</td></tr>
+                        <tr><th>替换为</th><td>{{ ecr.changes_json.new_part_number }}</td></tr>
+                        {% else %}
+                        <tr><th>物料</th><td>{{ ecr.part_number }}{% if ecr.internal_pn %}（{{ ecr.internal_pn }}）{% endif %}</td></tr>
+                        {% endif %}
+                        <tr><th>申请人</th><td>{{ ecr.requested_by_name or '-' }} · {{ (ecr.created_at or '')[:16] }}</td></tr>
+                        <tr><th>理由</th><td>{{ ecr.reason or '-' }}</td></tr>
+                        {% if ecr.reviewed_by_name %}
+                        <tr><th>审批</th><td>{{ ecr.reviewed_by_name }} · {{ (ecr.reviewed_at or '')[:16] }}{% if ecr.review_comment %} · {{ ecr.review_comment }}{% endif %}</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+
+                {% if ecr.request_type == 'upgrade' and ecr.changes_json %}
+                <div class="alert alert-secondary d-flex align-items-center gap-2">
+                    <i class="bi bi-file-earmark-excel"></i>
+                    <span>{{ ecr.changes_json.file_name }}</span>
+                    <span class="badge bg-secondary">{{ ecr.changes_json.fmt }}</span>
+                    <span class="badge bg-info text-dark">升版 BOM {{ ecr.changes_json.materials|length }} 行</span>
+                    <a href="{{ url_for('changes.export_upgrade_bom', ecr_id=ecr.id) }}" class="btn btn-sm btn-success ms-auto">
+                        <i class="bi bi-download"></i> 导出升版 BOM
+                    </a>
+                </div>
+                <div class="row text-center mb-3">
+                    <div class="col-4">
+                        <div class="fs-4 fw-bold text-success">{{ ecr.changes_json.diff.added_count }}</div>
+                        <div class="text-muted small">新增</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="fs-4 fw-bold text-danger">{{ ecr.changes_json.diff.removed_count }}</div>
+                        <div class="text-muted small">移除</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="fs-4 fw-bold text-warning">{{ ecr.changes_json.diff.modified_count }}</div>
+                        <div class="text-muted small">修改</div>
+                    </div>
+                </div>
+                {% if ecr.changes_json.diff.added %}
+                <h6 class="text-success"><i class="bi bi-plus-circle"></i> 新增</h6>
+                <table class="table table-sm table-bordered">
+                    <thead><tr><th>名称</th><th>内部料号</th><th>分类</th><th>供应商料号</th><th>供应商</th><th>规格</th><th>Qty</th></tr></thead>
+                    <tbody>
+                        {% for pn in ecr.changes_json.diff.added %}
+                        {% set m = ecr.changes_json.material_map.get(pn, {}) %}
+                        <tr><td>{{ pn }}</td><td>{{ m.get('internal_pn', '') }}</td><td>{{ m.get('category', '') }}</td><td>{{ m.get('supplier_pn', '') }}</td><td>{{ m.get('supplier', '') }}</td><td>{{ m.get('description', '') }}</td><td>{{ m.get('quantity', '') }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+                {% if ecr.changes_json.diff.removed %}
+                <h6 class="text-danger"><i class="bi bi-dash-circle"></i> 移除</h6>
+                <table class="table table-sm table-bordered">
+                    <thead><tr><th>名称</th><th>内部料号</th><th>分类</th><th>供应商料号</th><th>供应商</th><th>规格</th><th>Qty</th></tr></thead>
+                    <tbody>
+                        {% for pn in ecr.changes_json.diff.removed %}
+                        {% set m = (ecr.changes_json.old_snapshot or {}).get(pn, {}) %}
+                        <tr><td>{{ pn }}</td><td>{{ m.get('internal_pn', '') }}</td><td>{{ m.get('category', '') }}</td><td>{{ m.get('supplier_pn', '') }}</td><td>{{ m.get('supplier', '') }}</td><td>{{ m.get('description', '') }}</td><td>{{ m.get('quantity', '') }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+                {% if ecr.changes_json.diff.modified %}
+                <h6 class="text-warning"><i class="bi bi-arrow-left-right"></i> 修改</h6>
+                <table class="table table-sm table-bordered">
+                    <thead><tr><th>名称</th><th>字段</th><th>原值</th><th>新值</th></tr></thead>
+                    <tbody>
+                        {% for mod in ecr.changes_json.diff.modified %}
+                        {% for k, v in mod.changes.items() %}
+                        <tr><td>{{ mod.part_number }}</td><td>{{ bom_field_labels.get(k, k) }}</td><td>{{ v.old }}</td><td class="text-success fw-bold">{{ v.new }}</td></tr>
+                        {% endfor %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+                {% endif %}
+
+                {% if ecr.eco_id %}
+                <div class="alert {{ 'alert-info' if ecr.eco_status == 'open' else 'alert-success' }} mb-0">
+                    已生成执行单 <a href="{{ url_for('changes.eco_detail', eco_id=ecr.eco_id) }}"><code>{{ ecr.eco_number }}</code></a>
+                    （{{ '待执行' if ecr.eco_status == 'open' else '已执行' if ecr.eco_status == 'executed' else '已作废' }}）——
+                    变更将在 ECO 执行时生效
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-impact"></i> 影响分析（申请时自动计算）</div>
+            <div class="card-body">
+                {% set imp = ecr.impact_json %}
+                <div class="row text-center mb-3">
+                    <div class="col-4">
+                        <div class="fs-4 fw-bold">{{ imp.usage_count or 0 }}</div>
+                        <div class="text-muted small">BOM 使用处</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="fs-4 fw-bold">{{ imp.stock_qty or 0 }}</div>
+                        <div class="text-muted small">当前库存</div>
+                    </div>
+                    <div class="col-4">
+                        <div class="fs-4 fw-bold">{{ imp.open_po_qty or 0 }}</div>
+                        <div class="text-muted small">未到货采购量</div>
+                    </div>
+                </div>
+                {% if imp.usage %}
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>项目</th><th>BOM 行</th><th>用量</th></tr></thead>
+                    <tbody>
+                        {% for u in imp.usage %}
+                        <tr><td>{{ u.project_name or u.project_id }}</td><td>#{{ u.bom_line_id }}</td><td>{{ u.quantity }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if is_admin and ecr.status == 'pending' %}
+        <div class="card">
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('changes.approve_ecr', ecr_id=ecr.id) }}" class="mb-2">
+                    <div class="input-group">
+                        <input type="text" class="form-control" name="review_comment" placeholder="审批意见（选填）">
+                        <button class="btn btn-success" type="submit"><i class="bi bi-check-lg"></i> 通过并生成 ECO</button>
+                    </div>
+                </form>
+                <form method="POST" action="{{ url_for('changes.reject_ecr', ecr_id=ecr.id) }}">
+                    <div class="input-group">
+                        <input type="text" class="form-control" name="review_comment" placeholder="驳回原因">
+                        <button class="btn btn-danger" type="submit"><i class="bi bi-x-lg"></i> 驳回</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

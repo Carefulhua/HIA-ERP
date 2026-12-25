@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-folder"></i> {{ project.name }}</h4>
+        <small class="text-muted">共 {{ total }} 个物料</small>
+    </div>
+    <div class="btn-group">
+        <a href="{{ url_for('projects.version_history', project_id=project.id) }}" class="btn btn-outline-info">
+            <i class="bi bi-clock-history"></i> 版本历史
+        </a>
+        <a href="{{ url_for('projects.export_project_bom', project_id=project.id) }}" class="btn btn-success">
+            <i class="bi bi-download"></i> 导出 BOM
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Main content: Material Table -->
+    <div class="col-lg-9">
+        <!-- Filters -->
+        <div class="card mb-3">
+            <div class="card-body">
+                <form class="row g-2 align-items-center" method="GET">
+                    <div class="col-auto">
+                        <input type="text" class="form-control form-control-sm" name="search" placeholder="搜索名称/描述..." value="{{ current_search or '' }}">
+                    </div>
+                    <div class="col-auto">
+                        <select class="form-select form-select-sm" name="status">
+                            <option value="">全部状态</option>
+                            {% for s in ['未采购','询价中','已报价','已下单','在途','已到货','已质检'] %}
+                            <option value="{{ s }}" {{ 'selected' if current_status == s }}>{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-sm btn-primary">筛选</button>
+                        <a href="{{ url_for('projects.project_detail', project_id=project.id) }}" class="btn btn-sm btn-outline-secondary">重置</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {% if hierarchical %}
+        <div class="card">
+            <div class="card-header bg-white">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="text-muted small">分层结构 ({{ hierarchy_levels|length }} 层)</span>
+                    <div class="btn-group btn-group-sm" role="group" id="levelFilter">
+                        <button type="button" class="btn btn-outline-primary active" data-level="-1">全部</button>
+                        {% for lv in hierarchy_levels %}
+                        <button type="button" class="btn btn-outline-primary" data-level="{{ lv.depth }}">{{ lv.depth }}级 ({{ lv.count }})</button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="min-width:42px">行号</th>
+                            <th>子项项次</th>
+                            <th>展开级别</th>
+                            <th>Qty</th>
+                            <th>料号版本</th>
+                            <th>内部料号</th>
+                            <th style="min-width:180px">名称</th>
+                            <th>分类</th>
+                            <th>供应商料号</th>
+                            <th>供应商</th>
+                            <th>规格</th>
+                            <th style="min-width:120px">位号</th>
+                            <th>备注</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hierTbody">
+                        {% for m in materials %}
+                        {% set depth = m.level.count('.') %}
+                        <tr data-depth="{{ depth }}">
+                            <td class="text-muted">{{ m.item_no }}</td>
+                            <td class="text-muted">{{ m.sub_item_no or '-' }}</td>
+                            <td><span class="badge {{ 'bg-dark' if depth == 0 else 'bg-secondary' if depth == 1 else 'bg-light text-dark border' }}">{{ m.level or '-' }}</span></td>
+                            <td>{{ m.quantity }}</td>
+                            <td>{{ m.rev or '-' }}</td>
+                            <td><code class="d-inline-block text-truncate align-middle" style="max-width:150px" title="{{ m.internal_pn or '-' }}">{{ m.internal_pn or '-' }}</code></td>
+                            <td class="text-truncate" style="max-width:240px" title="{{ m.part_number }}">
+                                <span style="padding-left: {{ depth * 18 }}px">
+                                {% if depth > 0 %}<i class="bi {{ 'bi-arrow-return-right' if depth > 0 }} text-muted me-1" style="font-size:.7rem"></i>{% endif %}
+                                <a href="{{ url_for('materials.material_detail', material_id=m.id) }}">{{ m.part_number }}</a>
+                                </span>
+                            </td>
+                            <td class="text-truncate" style="max-width:120px" title="{{ m.category or '-' }}">{{ m.category or '-' }}</td>
+                            <td class="text-truncate" style="max-width:150px" title="{{ m.supplier_pn or '-' }}"><code>{{ m.supplier_pn or '-' }}</code></td>
+                            <td class="text-truncate" style="max-width:120px" title="{{ m.supplier or '-' }}">{{ m.supplier or '-' }}</td>
+                            <td class="text-truncate" style="max-width:150px" title="{{ m.description }}">{{ m.description or '-' }}</td>
+                            <td class="text-truncate" style="max-width:120px" title="{{ m.reference }}">{{ m.reference or '-' }}</td>
+                            <td class="text-truncate" style="max-width:100px" title="{{ m.notes }}">{{ m.notes or '-' }}</td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{{ url_for('materials.material_detail', material_id=m.id) }}" class="btn btn-outline-primary" title="物料详情">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    {% if m.bom_line_id %}
+                                    <button type="button" class="btn btn-outline-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" title="工程变更">
+                                        <i class="bi bi-diagram-3"></i>
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" href="{{ url_for('changes.new_ecr', type='replace', bom_line_id=m.bom_line_id) }}">替换料</a></li>
+                                    </ul>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>内部料号</th>
+                            <th>名称</th>
+                            <th>描述</th>
+                            <th>用量</th>
+                            <th>单位</th>
+                            <th>供应商</th>
+                            <th>采购状态</th>
+                            <th>库存</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for m in materials %}
+                        <tr>
+                            <td><code class="d-inline-block text-truncate align-middle" style="max-width:150px" title="{{ m.internal_pn or m.item_no }}">{{ m.internal_pn or m.item_no }}</code></td>
+                            <td class="text-truncate" style="max-width:240px" title="{{ m.part_number }}"><a href="{{ url_for('materials.material_detail', material_id=m.id) }}">{{ m.part_number }}</a></td>
+                            <td class="text-truncate" style="max-width: 200px;">{{ m.description or '-' }}</td>
+                            <td>{{ m.quantity }}</td>
+                            <td>{{ m.unit or 'PCS' }}</td>
+                            <td class="text-truncate" style="max-width:120px" title="{{ m.supplier or '-' }}">{{ m.supplier or '-' }}</td>
+                            <td><span class="status-badge status-{{ m.procurement_status }}">{{ m.procurement_status }}</span></td>
+                            <td>{{ m.stock_qty or 0 }}</td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{{ url_for('materials.material_detail', material_id=m.id) }}" class="btn btn-outline-primary" title="物料详情">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    {% if m.bom_line_id %}
+                                    <button type="button" class="btn btn-outline-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" title="工程变更">
+                                        <i class="bi bi-diagram-3"></i>
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" href="{{ url_for('changes.new_ecr', type='replace', bom_line_id=m.bom_line_id) }}">替换料</a></li>
+                                    </ul>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if total_pages > 1 %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% for p in range(1, total_pages + 1) %}
+                <li class="page-item {{ 'active' if p == page }}">
+                    <a class="page-link" href="?page={{ p }}{{ '&status=' + current_status if current_status }}{{ '&search=' + current_search if current_search }}">
+                        {{ p }}
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+
+    <!-- Sidebar: Change List + Version History -->
+    <div class="col-lg-3">
+        {% if change_list %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-arrow-repeat"></i> Change List</span>
+                <span class="badge bg-primary rounded-pill">{{ change_list|length }}</span>
+            </div>
+            <div class="list-group list-group-flush" style="max-height:400px; overflow-y:auto;">
+                {% for c in change_list %}
+                <div class="list-group-item py-2">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <strong>{{ c.change_date }}</strong>
+                            {% if c.revision %}<span class="badge bg-warning text-dark ms-1">{{ c.revision }}</span>{% endif %}
+                            {% if c.changed_by %}<small class="text-muted d-block">{{ c.changed_by }}</small>{% endif %}
+                        </div>
+                    </div>
+                    <small class="d-block mt-1" style="white-space:pre-wrap; word-break:break-word;">{{ c.description or '' }}</small>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-clock-history"></i> 版本历史</span>
+                <a href="{{ url_for('projects.version_history', project_id=project.id) }}" class="btn btn-sm btn-outline-info">查看全部</a>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for v in versions %}
+                <div class="list-group-item py-2">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <strong>V{{ v.version_number }}</strong>
+                            <small class="text-muted d-block">{{ v.created_at[:16] }}</small>
+                        </div>
+                        <span class="badge bg-secondary rounded-pill">{{ v.material_count }} 项</span>
+                    </div>
+                    {% if v.changes_json and (v.changes_json.added_count or v.changes_json.removed_count or v.changes_json.modified_count) %}
+                    <div class="mt-1 small">
+                        {% if v.changes_json.added_count %}
+                        <span class="text-success">+{{ v.changes_json.added_count }}</span>
+                        {% endif %}
+                        {% if v.changes_json.removed_count %}
+                        <span class="text-danger">-{{ v.changes_json.removed_count }}</span>
+                        {% endif %}
+                        {% if v.changes_json.modified_count %}
+                        <span class="text-warning">~{{ v.changes_json.modified_count }}</span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    {% if v.version_number > 1 %}
+                    <div class="mt-1">
+                        <a href="{{ url_for('projects.version_compare', project_id=project.id, v1=v.version_number-1, v2=v.version_number) }}" class="small">对比上一版</a>
+                    </div>
+                    {% endif %}
+                </div>
+                {% else %}
+                <div class="list-group-item text-muted small">暂无版本记录</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% if hierarchical %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const tbody = document.getElementById('hierTbody');
+    const buttons = document.querySelectorAll('#levelFilter button[data-level]');
+    if (!tbody) return;
+
+    buttons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const level = parseInt(btn.dataset.level, 10);
+            buttons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            tbody.querySelectorAll('tr[data-depth]').forEach(tr => {
+                const depth = parseInt(tr.dataset.depth, 10);
+                tr.style.display = (level === -1 || depth <= level) ? '' : 'none';
+            });
+        });
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

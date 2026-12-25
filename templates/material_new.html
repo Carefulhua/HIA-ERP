@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}新增物料 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <h4 class="card-title mb-4"><i class="bi bi-plus-circle"></i> 新增物料（主档）</h4>
+
+                {% set groups = [] %}
+                {% set attr_categories = [] %}
+                {% for c in categories %}
+                    {% if not groups or groups[-1][0] != c.big_name %}
+                        {% if groups.append([c.big_name, []]) %}{% endif %}
+                    {% endif %}
+                    {% if groups[-1][1].append(c.category) %}{% endif %}
+                    {% if c.has_attr and attr_categories.append(c.category) %}{% endif %}
+                {% endfor %}
+
+                <form method="POST">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">分类 <span class="text-danger">*</span></label>
+                            <select class="form-select" name="category" id="catSel" required>
+                                <option value="">请选择分类</option>
+                                {% for group, cats in groups %}
+                                <optgroup label="{{ group }}">
+                                    {% for cat in cats %}
+                                    <option value="{{ cat }}" {{ 'selected' if cat == preset_category }}>{{ cat }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">内部料号</label>
+                            <input type="text" class="form-control" name="internal_pn" id="pnField"
+                                   value="{{ preset_pn }}" placeholder="选分类后自动生成" {{ 'readonly' if preset_pn }}>
+                            <div class="form-text">选择分类后自动生成内部料号；提交后需审批通过方可生效</div>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label">名称 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" name="part_number" required placeholder="如 RC0402FR-0710KL">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">单位</label>
+                            <input type="text" class="form-control" name="unit" value="PCS">
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">描述</label>
+                            <input type="text" class="form-control" name="description" placeholder="规格描述">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">供应商</label>
+                            <input type="text" class="form-control" name="supplier" placeholder="如 Yageo">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">供应商料号 (MPN)</label>
+                            <input type="text" class="form-control" name="supplier_pn">
+                        </div>
+                    </div>
+
+                    <div id="attrFields" style="display:none">
+                        <hr>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">符号名</label>
+                                <input type="text" class="form-control" name="symbol_name">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">封装名</label>
+                                <input type="text" class="form-control" name="footprint">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">符号库</label>
+                                <input type="text" class="form-control" name="symbol_lib">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">封装库</label>
+                                <input type="text" class="form-control" name="footprint_lib">
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" name="notes" rows="2"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check-lg"></i> 创建物料</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const sel = document.getElementById('catSel');
+    const pn = document.getElementById('pnField');
+    const attr = document.getElementById('attrFields');
+    const attrCats = new Set({{ attr_categories|tojson }});
+    const locked = pn.readOnly;
+    const sync = () => {
+        attr.style.display = attrCats.has(sel.value) ? '' : 'none';
+    };
+    sel.addEventListener('change', () => {
+        sync();
+        if (locked) return;
+        if (!sel.value) { pn.value = ''; return; }
+        fetch(`{{ url_for("materials.generate_internal_pn") }}?category=${encodeURIComponent(sel.value)}`)
+            .then(r => r.json())
+            .then(d => { pn.value = d.internal_pn || ''; pn.readOnly = true; })
+            .catch(() => { pn.value = ''; pn.readOnly = false; });
+    });
+    sync();
+});
+</script>
+{% endblock %}

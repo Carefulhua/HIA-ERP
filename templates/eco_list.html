@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}工程变更执行单 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-play-circle"></i> 工程变更执行单（ECO）</h4>
+    <div>
+        <a href="{{ url_for('changes.list_ecrs') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-diagram-3"></i> 工程变更申请
+        </a>
+        {% if current_status != 'open' %}
+        <a href="{{ url_for('changes.list_ecos') }}" class="btn btn-outline-primary btn-sm">全部</a>
+        {% endif %}
+    </div>
+</div>
+
+<form class="row g-2 align-items-center mb-3" method="GET">
+    <div class="col-auto">
+        <select class="form-select form-select-sm" name="status">
+            <option value="">全部状态</option>
+            <option value="open" {{ 'selected' if current_status == 'open' }}>待执行</option>
+            <option value="executed" {{ 'selected' if current_status == 'executed' }}>已执行</option>
+            <option value="cancelled" {{ 'selected' if current_status == 'cancelled' }}>已作废</option>
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary">筛选</button></div>
+</form>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>编号</th><th>关联 ECR</th><th>类型</th><th>物料</th><th>项目</th>
+                    <th>状态</th><th>创建时间</th><th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in ecos %}
+                <tr>
+                    <td><code>{{ o.eco_number or ('#' ~ o.id) }}</code></td>
+                    <td><a href="{{ url_for('changes.ecr_detail', ecr_id=o.ecr_id) }}">{{ o.ecr_number }}</a></td>
+                    <td><span class="badge bg-info text-dark">{{ ecr_types.get(o.request_type, o.request_type) }}</span></td>
+                    <td class="text-truncate" style="max-width:200px" title="{{ o.part_number or '-' }}">{{ o.part_number or '-' }}</td>
+                    <td>{{ o.project_name or '-' }}</td>
+                    <td>
+                        <span class="badge bg-{{ 'primary' if o.status == 'open' else 'success' if o.status == 'executed' else 'secondary' }}">
+                            {{ '待执行' if o.status == 'open' else '已执行' if o.status == 'executed' else '已作废' }}
+                        </span>
+                    </td>
+                    <td>{{ (o.created_at or '')[:16] }}</td>
+                    <td><a href="{{ url_for('changes.eco_detail', eco_id=o.id) }}" class="btn btn-sm btn-outline-primary">详情</a></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="text-center text-muted py-4">暂无执行单</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if total_pages > 1 %}
+<nav class="mt-3">
+    <ul class="pagination justify-content-center">
+        {% for p in range(1, total_pages + 1) %}
+        <li class="page-item {{ 'active' if p == page }}">
+            <a class="page-link" href="?page={{ p }}{{ '&status=' + current_status if current_status }}">{{ p }}</a>
+        </li>
+        {% endfor %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}

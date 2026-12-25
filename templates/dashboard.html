@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}仪表盘 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-speedometer2"></i> 仪表盘</h4>
+    <small class="text-muted">共 {{ stats.total_materials }} 个物料</small>
+</div>
+
+<!-- Stat Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <div class="card-body">
+                <div class="stat-value">{{ stats.total_materials }}</div>
+                <div class="stat-label">物料总数</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card" style="border-left-color: #ffc107;">
+            <div class="card-body">
+                <div class="stat-value" style="color: #e65100;">{{ stats.pending_count }}</div>
+                <div class="stat-label">待采购</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card" style="border-left-color: #28a745;">
+            <div class="card-body">
+                <div class="stat-value" style="color: #28a745;">{{ stats.received_count }}</div>
+                <div class="stat-label">已到货/质检</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card" style="border-left-color: #dc3545;">
+            <div class="card-body">
+                <div class="stat-value" style="color: #dc3545;">{{ stats.low_stock_count }}</div>
+                <div class="stat-label">低库存预警</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Charts -->
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">采购状态分布</div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">项目物料对比</div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="projectChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">Top 供应商</div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="supplierChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Updates -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">最近更新</div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>名称</th>
+                                <th>描述</th>
+                                <th>项目</th>
+                                <th>更新时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in stats.recent_updates %}
+                            <tr>
+                                <td><a href="{{ url_for('materials.material_detail', material_id=item.id) }}">{{ item.part_number }}</a></td>
+                                <td>{{ item.description[:50] if item.description else '-' }}</td>
+                                <td><span class="badge bg-primary">{{ item.project_name }}</span></td>
+                                <td>{{ item.updated_at[:16] if item.updated_at else '-' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if not stats.recent_updates %}
+                    <p class="text-muted text-center mb-0">暂无数据</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Status distribution chart (doughnut)
+    var statusCtx = document.getElementById('statusChart');
+    if (statusCtx) {
+        new Chart(statusCtx, {
+            type: 'doughnut',
+            data: {
+                labels: {{ procurement_status_list | tojson }},
+                datasets: [{
+                    data: [
+                        {% for s in procurement_status_list %}
+                        {{ stats.status_distribution.get(s, 0) }}{{ ',' if not loop.last }}
+                        {% endfor %}
+                    ],
+                    backgroundColor: [
+                        '#e0e0e0', '#cce5ff', '#fff3cd', '#e8d5f5',
+                        '#ffe0b2', '#d4edda', '#d1ecf1'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: { font: { size: 11 } }
+                    }
+                }
+            }
+        });
+    }
+
+    // Project comparison chart (bar)
+    var projectCtx = document.getElementById('projectChart');
+    if (projectCtx) {
+        var projectLabels = {{ (stats.project_distribution.keys() | list) | tojson }};
+        var projectData = {{ (stats.project_distribution.values() | list) | tojson }};
+        new Chart(projectCtx, {
+            type: 'bar',
+            data: {
+                labels: projectLabels,
+                datasets: [{
+                    label: '物料数量',
+                    data: projectData,
+                    backgroundColor: ['#1a73e8', '#34a853'],
+                    borderRadius: 4,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+    }
+
+    // Top suppliers chart (horizontal bar)
+    var supplierCtx = document.getElementById('supplierChart');
+    if (supplierCtx) {
+        var supplierLabels = {{ stats.top_suppliers | map(attribute='name') | list | tojson }};
+        var supplierData = {{ stats.top_suppliers | map(attribute='count') | list | tojson }};
+        new Chart(supplierCtx, {
+            type: 'bar',
+            data: {
+                labels: supplierLabels,
+                datasets: [{
+                    label: '物料数',
+                    data: supplierData,
+                    backgroundColor: '#fbbc04',
+                    borderRadius: 4,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                scales: {
+                    x: { beginAtZero: true }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

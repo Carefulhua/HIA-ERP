@@ -1,0 +1,369 @@
+{% extends "base.html" %}
+{% block title %}{{ material.part_number }} - 物料管理{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-box"></i> {{ material.part_number }}</h4>
+        <small class="text-muted">{{ material.description or '' }}</small>
+        {% if material.approval_status == 'pending' %}<span class="badge bg-warning text-dark mt-1">待审批</span>{% elif material.approval_status == 'rejected' %}<span class="badge bg-danger mt-1">已驳回</span>{% elif not material.is_active %}<span class="badge bg-danger mt-1">已作废</span>{% endif %}
+        {% if material.review_comment %}<div class="mt-1"><small class="text-muted">审批意见：{{ material.review_comment }}</small></div>{% endif %}
+    </div>
+    <div>
+        {% if material.approval_status == 'pending' and is_approver %}
+        <form method="POST" action="{{ url_for('materials.approve_material', material_id=material.id) }}" class="d-inline"
+              onsubmit="var c=this.querySelector('input[name=review_comment]');c.value=(c.value||prompt('审批备注（选填）',''))||'';">
+            <input type="hidden" name="review_comment" value="">
+            <button type="submit" class="btn btn-success"><i class="bi bi-check-lg"></i> 通过</button>
+        </form>
+        <form method="POST" action="{{ url_for('materials.reject_material', material_id=material.id) }}" class="d-inline"
+              onsubmit="var c=this.querySelector('input[name=review_comment]');c.value=prompt('驳回原因（必填）','');return !!c.value;">
+            <input type="hidden" name="review_comment" value="">
+            <button type="submit" class="btn btn-danger"><i class="bi bi-x-lg"></i> 驳回</button>
+        </form>
+        {% endif %}
+        {% if is_admin %}
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#editModal">
+            <i class="bi bi-pencil"></i> 编辑
+        </button>
+        <form method="POST" action="{{ url_for('materials.toggle_material_active', material_id=material.id) }}" class="d-inline">
+            {% if material.is_active %}
+            <button type="submit" class="btn btn-outline-danger" data-confirm="确定作废该物料？作废后将从清单隐藏。">
+                <i class="bi bi-slash-circle"></i> 作废
+            </button>
+            {% else %}
+            <button type="submit" class="btn btn-outline-success">
+                <i class="bi bi-arrow-clockwise"></i> 恢复
+            </button>
+            {% endif %}
+        </form>
+        {% endif %}
+        <a href="{{ url_for('materials.list_materials') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回清单
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <!-- BOM Basic Info (Read-only) -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">物料基本信息</div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tr><th>内部料号</th><td><code>{{ material.internal_pn or material.item_no }}</code></td></tr>
+                    <tr><th>名称</th><td>{{ material.part_number }}</td></tr>
+                    <tr><th>描述</th><td>{{ material.description or '' }}</td></tr>
+                    <tr><th>用量</th><td>{{ material.quantity or 0 }}</td></tr>
+                    <tr><th>单位</th><td>{{ material.unit or 'PCS' }}</td></tr>
+                    <tr><th>位号</th><td style="word-break: break-all; font-size: 0.85rem;">{{ material.reference or '' }}</td></tr>
+                    <tr><th>供应商</th><td>{{ material.supplier or '' }}</td></tr>
+                    {% if material.category %}<tr><th>分类</th><td>{{ material.category }}</td></tr>{% endif %}
+                    {% if material.symbol_name or material.footprint %}
+                    <tr><th>符号名</th><td>{{ material.symbol_name or '' }}</td></tr>
+                    <tr><th>封装名</th><td>{{ material.footprint or '' }}</td></tr>
+                    <tr><th>符号库</th><td>{{ material.symbol_lib or '' }}</td></tr>
+                    <tr><th>封装库</th><td>{{ material.footprint_lib or '' }}</td></tr>
+                    {% endif %}
+                    <tr><th>简称</th><td>{{ material.part or '' }}</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if is_admin %}
+<div class="modal fade" id="editModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('materials.update_material', material_id=material.id) }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-pencil"></i> 编辑物料</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label">名称 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm" name="part_number" value="{{ material.part_number or '' }}" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">内部料号</label>
+                            <input type="text" class="form-control form-control-sm" name="internal_pn" value="{{ material.internal_pn or '' }}">
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">描述</label>
+                            <input type="text" class="form-control form-control-sm" name="description" value="{{ material.description or '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">供应商</label>
+                            <input type="text" class="form-control form-control-sm" name="supplier" value="{{ material.supplier or '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">供应商料号 (MPN)</label>
+                            <input type="text" class="form-control form-control-sm" name="supplier_pn" value="{{ material.supplier_pn or '' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">分类</label>
+                            <input type="text" class="form-control form-control-sm" name="category" value="{{ material.category or '' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">单位</label>
+                            <input type="text" class="form-control form-control-sm" name="unit" value="{{ material.unit or 'PCS' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">生命周期</label>
+                            <select class="form-select form-select-sm" name="lifecycle_status">
+                                {% for ls in lifecycle_status_list %}
+                                <option value="{{ ls }}" {{ 'selected' if ls == material.lifecycle_status }}>{{ ls }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">采购状态</label>
+                            <select class="form-select form-select-sm" name="procurement_status">
+                                {% for ps in procurement_status_list %}
+                                <option value="{{ ps }}" {{ 'selected' if ps == material.procurement_status }}>{{ ps }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">库存</label>
+                            <input type="number" class="form-control form-control-sm" name="stock_qty" value="{{ material.stock_qty or 0 }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">单价</label>
+                            <input type="number" step="0.0001" class="form-control form-control-sm" name="unit_price" value="{{ material.unit_price or 0 }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">MOQ</label>
+                            <input type="number" class="form-control form-control-sm" name="moq" value="{{ material.moq or 0 }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">交期(天)</label>
+                            <input type="number" class="form-control form-control-sm" name="lead_time_days" value="{{ material.lead_time_days or 0 }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">替代料</label>
+                            <input type="text" class="form-control form-control-sm" name="alternative_parts" value="{{ material.alternative_parts or '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">符号名</label>
+                            <input type="text" class="form-control form-control-sm" name="symbol_name" value="{{ material.symbol_name or '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">封装名</label>
+                            <input type="text" class="form-control form-control-sm" name="footprint" value="{{ material.footprint or '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">符号库</label>
+                            <input type="text" class="form-control form-control-sm" name="symbol_lib" value="{{ material.symbol_lib or '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">封装库</label>
+                            <input type="text" class="form-control form-control-sm" name="footprint_lib" value="{{ material.footprint_lib or '' }}">
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Datasheet 链接</label>
+                            <input type="text" class="form-control form-control-sm" name="datasheet_link" value="{{ material.datasheet_link or '' }}">
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">备注</label>
+                            <textarea class="form-control form-control-sm" name="notes" rows="2">{{ material.notes or '' }}</textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Documents Card -->
+<div class="row mt-3">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-paperclip"></i> 文档附件</span>
+                <span class="badge bg-secondary">{{ documents|length }}</span>
+            </div>
+            <div class="card-body">
+                {% if documents %}
+                <div class="list-group list-group-flush mb-3">
+                    {% for d in documents %}
+                    <div class="list-group-item py-2 d-flex justify-content-between align-items-center">
+                        <div>
+                            <a href="{{ url_for('docs.download_document', filename=d.filename) }}" target="_blank" class="text-decoration-none">
+                                <i class="bi bi-file-earmark"></i> {{ d.original_name }}
+                            </a>
+                            {% if d.description %}
+                            <small class="d-block text-muted">{{ d.description }}</small>
+                            {% endif %}
+                            <small class="text-muted">({{ (d.file_size / 1024)|round(1) }} KB) {{ d.uploaded_at[:10] }}</small>
+                        </div>
+                        <form method="POST" action="{{ url_for('docs.delete_document', doc_id=d.id) }}" onsubmit="return confirm('确认删除?')" class="m-0">
+                            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted small mb-3">暂无附件</p>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('docs.upload_document', material_id=material.id) }}" enctype="multipart/form-data">
+                    <div class="input-group input-group-sm">
+                        <input type="file" class="form-control" name="file" required>
+                        <input type="text" class="form-control" name="description" placeholder="描述(选填)" style="max-width:120px">
+                        <button class="btn btn-primary" type="submit"><i class="bi bi-upload"></i> 上传</button>
+                    </div>
+                    <small class="text-muted">支持: pdf, png, jpg, doc, xls, zip, step, stp, igs, stl</small>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-3">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-diagram-3"></i> 应用BOM</span>
+                <span class="badge bg-secondary">{{ bom_applications|length }}</span>
+            </div>
+            <div class="card-body">
+                {% if bom_applications %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>项目</th>
+                                <th>位号</th>
+                                <th>用量</th>
+                                <th>单位</th>
+                                <th>内部料号</th>
+                                <th>描述</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in bom_applications %}
+                            <tr class="{{ 'table-info' if a.id == material.id }}">
+                                <td><span class="badge bg-primary">{{ a.project_name }}</span></td>
+                                <td style="word-break: break-all; font-size: 0.85rem;">{{ a.reference or '-' }}</td>
+                                <td>{{ a.quantity }}</td>
+                                <td>{{ a.unit or 'PCS' }}</td>
+                                <td><code>{{ a.internal_pn or a.item_no }}</code></td>
+                                <td class="text-truncate" style="max-width: 250px;">{{ a.description or '-' }}</td>
+                                <td>
+                                    <a href="{{ url_for('materials.material_detail', material_id=a.id) }}" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-eye"></i> 查看
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted small mb-0">暂无其他BOM引用此料号</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-3">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-award"></i> 合格供应商（AVL）</span>
+                <span class="badge bg-secondary">{{ avl_list|length }}</span>
+            </div>
+            <div class="card-body">
+                {% if avl_list %}
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>优选</th><th>供应商</th><th>供应商料号</th>
+                                <th>状态</th><th>评级</th>
+                                {% if is_admin %}<th>操作</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in avl_list %}
+                            <tr class="{{ 'table-success' if a.is_preferred }}">
+                                <td>{% if a.is_preferred %}<i class="bi bi-star-fill text-warning" title="优选"></i>{% else %}<i class="bi bi-star text-muted"></i>{% endif %}</td>
+                                <td>{{ a.supplier_name or '-' }}</td>
+                                <td><code>{{ a.supplier_pn or '-' }}</code></td>
+                                <td>
+                                    <span class="badge bg-{{ 'success' if a.status == '合格' else 'warning text-dark' if a.status == '考察中' else 'secondary' }}">{{ a.status }}</span>
+                                </td>
+                                <td>{{ a.rating or '-' }}</td>
+                                {% if is_admin %}
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        {% if not a.is_preferred %}
+                                        <form method="POST" action="{{ url_for('materials.avl_preferred', material_id=material.id, avl_id=a.id) }}">
+                                            <button type="submit" class="btn btn-outline-warning" title="设为优选"><i class="bi bi-star"></i> 优选</button>
+                                        </form>
+                                        {% endif %}
+                                        <form method="POST" action="{{ url_for('materials.avl_remove', material_id=material.id, avl_id=a.id) }}">
+                                            <button type="submit" class="btn btn-outline-danger" title="移除"
+                                                    data-confirm="确定从 AVL 移除该供应商？"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </div>
+                                </td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted small">暂无合格供应商记录</p>
+                {% endif %}
+
+                {% if is_admin %}
+                <form method="POST" action="{{ url_for('materials.avl_add', material_id=material.id) }}" class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small mb-1">供应商</label>
+                        <select class="form-select form-select-sm" name="supplier_id" required>
+                            <option value="">请选择</option>
+                            {% for s in suppliers %}
+                            <option value="{{ s.id }}" {{ 'selected' if s.name == material.supplier }}>{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small mb-1">供应商料号</label>
+                        <input type="text" class="form-control form-control-sm" name="supplier_pn" value="{{ material.supplier_pn or '' }}" placeholder="选填">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small mb-1">状态</label>
+                        <select class="form-select form-select-sm" name="status">
+                            {% for st in avl_statuses %}
+                            <option value="{{ st }}">{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" name="is_preferred" value="1" id="prefSw">
+                            <label class="form-check-label small" for="prefSw">设为优选</label>
+                        </div>
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-plus-lg"></i> 加入 AVL</button>
+                    </div>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

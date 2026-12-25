@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}无权限 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="text-center py-5">
+    <i class="bi bi-shield-lock display-3 text-danger"></i>
+    <h4 class="mt-3">无权限访问</h4>
+    <p class="text-muted">当前账号没有执行此操作的权限。</p>
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-primary">返回首页</a>
+</div>
+{% endblock %}

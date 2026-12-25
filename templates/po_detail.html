@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}采购订单详情 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-receipt"></i> {{ po.order_number }}</h4>
+        {% set badge_class = {
+            '待审批': 'secondary',
+            '已下单': 'primary',
+            '部分到货': 'warning',
+            '已完成': 'success',
+            '已取消': 'danger',
+        } %}
+        <span class="badge bg-{{ badge_class.get(po.status, 'secondary') }} fs-6">{{ po.status }}</span>
+    </div>
+    <div>
+        <a href="{{ url_for('po.list_pos') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回列表
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-3">
+            <div class="card-header">订单信息</div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tr><th>供应商</th><td>{{ po.supplier_name or '-' }}</td></tr>
+                    <tr><th>项目</th><td>{{ po.project_name or '-' }}</td></tr>
+                    <tr><th>下单日期</th><td>{{ po.ordered_at[:10] if po.ordered_at else '-' }}</td></tr>
+                    <tr><th>预计交期</th><td>{{ po.expected_at[:10] if po.expected_at else '-' }}</td></tr>
+                    <tr><th>备注</th><td>{{ po.notes or '-' }}</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card mb-3">
+            <div class="card-header">状态管理</div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('po.update_po_status', id=po.id) }}" class="mb-2">
+                    <div class="input-group">
+                        <select class="form-select" name="status">
+                            {% for s in statuses %}
+                            <option value="{{ s }}" {{ 'selected' if po.status == s }}>{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-outline-primary">更新状态</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>物料清单</span>
+        <span class="text-muted">总计: <strong>¥{{ '%.2f'|format(po.total_amount or 0) }}</strong></span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>名称</th>
+                    <th>描述</th>
+                    <th>数量</th>
+                    <th>单价</th>
+                    <th>小计</th>
+                    <th>已收货</th>
+                    {% if po.status in ('已下单', '部分到货') %}
+                    <th>本次收货</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% set ns = namespace(show_receive=false) %}
+                {% if po.status in ('已下单', '部分到货') %}
+                {% set ns.show_receive = true %}
+                {% endif %}
+                <form method="POST" action="{{ url_for('po.receive_items', id=po.id) }}">
+                {% for item in items %}
+                <tr>
+                    <td><code>{{ item.part_number }}</code></td>
+                    <td>{{ item.description or '-' }}</td>
+                    <td>{{ item.quantity }}</td>
+                    <td>¥{{ '%.4f'|format(item.unit_price or 0) }}</td>
+                    <td>¥{{ '%.2f'|format(item.total_price or 0) }}</td>
+                    <td>{{ item.received_qty or 0 }}</td>
+                    {% if ns.show_receive %}
+                    <td style="width:100px;">
+                        <input type="number" class="form-control form-control-sm" name="item_qty[]"
+                               value="{{ item.quantity - item.received_qty }}"
+                               min="0" max="{{ item.quantity - item.received_qty }}">
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+                {% if items and ns.show_receive %}
+                <tr>
+                    <td colspan="7" class="text-end">
+                        <button type="submit" class="btn btn-success" data-confirm="确认收货？">
+                            <i class="bi bi-box-seam"></i> 确认收货
+                        </button>
+                    </td>
+                </tr>
+                {% endif %}
+                </form>
+            </tbody>
+        </table>
+    </div>
+    {% if not items %}
+    <div class="card-body text-center text-muted">无物料</div>
+    {% endif %}
+</div>
+{% endblock %}

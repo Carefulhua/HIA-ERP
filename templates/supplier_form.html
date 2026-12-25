@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑' if supplier else '新增' }}供应商 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-building"></i> {{ '编辑' if supplier else '新增' }}供应商</h4>
+    <a href="{{ url_for('suppliers.list_suppliers') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label">供应商名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" required value="{{ supplier.name if supplier else '' }}">
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">联系人</label>
+                            <input type="text" class="form-control" name="contact_person" value="{{ supplier.contact_person if supplier else '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">电话</label>
+                            <input type="text" class="form-control" name="phone" value="{{ supplier.phone if supplier else '' }}">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">邮箱</label>
+                        <input type="email" class="form-control" name="email" value="{{ supplier.email if supplier else '' }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">地址</label>
+                        <textarea class="form-control" name="address" rows="2">{{ supplier.address if supplier else '' }}</textarea>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">付款条件</label>
+                            <input type="text" class="form-control" name="payment_terms" value="{{ supplier.payment_terms if supplier else '' }}" placeholder="如: 月结30天">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">评分 (0-5)</label>
+                            <input type="number" class="form-control" name="rating" min="0" max="5" value="{{ supplier.rating if supplier else 0 }}">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" name="notes" rows="3">{{ supplier.notes if supplier else '' }}</textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-save"></i> {{ '保存' if supplier else '创建' }}
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
