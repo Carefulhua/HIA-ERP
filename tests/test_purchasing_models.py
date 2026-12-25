@@ -89,3 +89,20 @@ def test_create_po_validates_supplier_and_row_details(app, make_part, make_suppl
     assert items[0]['part_number'] == 'R-020' and items[0]['description'] == '主档描述'
     assert items[0]['total_price'] == 6.0
     assert items[1]['description'] == '自定义描述'
+
+
+def test_create_po_rejects_non_finite_numbers(app, make_part, make_supplier):
+    make_part('R-030')
+    sid = make_supplier()
+    for item in (
+        {'part_number': 'R-030', 'quantity': 'nan'},
+        {'part_number': 'R-030', 'quantity': 1, 'unit_price': 'inf'},
+        {'part_number': 'R-030', 'quantity': 1, 'unit_price': '-inf'},
+        {'part_number': 'R-030', 'quantity': float('nan')},
+    ):
+        with pytest.raises(ValueError):
+            models.create_po(sid, None, [item])
+    assert models.get_pos()[1] == 0
+    conn = models.get_connection()
+    assert conn.execute('SELECT COUNT(*) FROM purchase_order_item').fetchone()[0] == 0
+    conn.close()

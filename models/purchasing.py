@@ -1,5 +1,6 @@
 """采购单模型：取号、创建、审批、取消与查询。"""
 
+import math
 from datetime import datetime
 from typing import Any
 
@@ -49,11 +50,15 @@ def _parse_number(value: Any) -> float:
     if isinstance(value, bool) or value is None:
         raise ValueError('不是有效数字')
     if isinstance(value, (int, float)):
-        return float(value)
-    try:
-        return float(str(value).strip())
-    except (TypeError, ValueError) as exc:
-        raise ValueError('不是有效数字') from exc
+        result = float(value)
+    else:
+        try:
+            result = float(str(value).strip())
+        except (TypeError, ValueError) as exc:
+            raise ValueError('不是有效数字') from exc
+    if not math.isfinite(result):
+        raise ValueError('不是有效数字')
+    return result
 
 
 def _resolve_item_part(conn, item: dict[str, Any], row_no: int) -> dict[str, Any]:
