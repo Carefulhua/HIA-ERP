@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}委外加工 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-tools"></i> 委外加工</h4>
+    <a href="{{ url_for('outsourcing.new_outsourcing') }}" class="btn btn-success">
+        <i class="bi bi-plus-lg"></i> 新建委外订单
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2" method="GET" action="{{ url_for('outsourcing.list_outsourcing') }}">
+            <div class="col-auto">
+                <select class="form-select" name="status">
+                    <option value="">全部状态</option>
+                    {% for s in statuses %}
+                    <option value="{{ s }}"{{ ' selected' if current_status == s else '' }}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <select class="form-select" name="supplier_id">
+                    <option value="">全部加工厂</option>
+                    {% for s in suppliers %}
+                    <option value="{{ s.id }}"{{ ' selected' if supplier_id == s.id else '' }}>{{ s.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <input type="text" class="form-control" name="search" placeholder="单号/加工厂/产品/销售订单号"
+                       value="{{ search }}">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-funnel"></i> 筛选</button>
+                <a href="{{ url_for('outsourcing.list_outsourcing') }}" class="btn btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>委外单号</th>
+                    <th>加工厂</th>
+                    <th>产品</th>
+                    <th>委外数量</th>
+                    <th>状态</th>
+                    <th>来源销售订单</th>
+                    <th>交期</th>
+                    <th>创建时间</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in orders %}
+                <tr>
+                    <td><a href="{{ url_for('outsourcing.outsourcing_detail', out_id=o.id) }}"><code>{{ o.out_no }}</code></a></td>
+                    <td>{{ o.supplier_name or '-' }}</td>
+                    <td>
+                        {{ o.product_internal_pn or '-' }}
+                        <small class="text-muted d-block">{{ o.product_part_number or '' }}{% if o.product_description %} / {{ o.product_description }}{% endif %}</small>
+                    </td>
+                    <td>{{ o.qty }}</td>
+                    <td>
+                        {% set badge_class = {
+                            '待发料': 'secondary',
+                            '已发料': 'primary',
+                            '部分完工': 'warning',
+                            '已完工': 'success',
+                            '已取消': 'danger',
+                        } %}
+                        <span class="badge bg-{{ badge_class.get(o.status, 'secondary') }}">{{ o.status }}</span>
+                    </td>
+                    <td>{{ o.sales_order_no or '-' }}</td>
+                    <td>{{ o.due_date or '-' }}</td>
+                    <td><small class="text-muted">{{ o.created_at[:16] if o.created_at else '-' }}</small></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">
+                        <i class="bi bi-tools fs-3"></i>
+                        <p class="mt-2 mb-0">暂无委外订单</p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -85,6 +85,11 @@
                             <li><a class="dropdown-item" href="{{ url_for('inventory.stock_overview') }}">库存与批次</a></li>
                         </ul>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('outsourcing.list_outsourcing') }}">
+                            <i class="bi bi-tools"></i> 委外加工
+                        </a>
+                    </li>
                 </ul>
                 <form class="d-flex me-2" action="{{ url_for('materials.search') }}" method="GET">
                     <input class="form-control form-control-sm me-2" type="search" name="q" placeholder="搜索名称/描述/供应商..." aria-label="Search">

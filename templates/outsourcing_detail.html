@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}委外订单 {{ order.out_no }} - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-tools"></i> 委外订单 <code>{{ order.out_no }}</code></h4>
+        <small class="text-muted">加工产品：{{ order.product_internal_pn or '-' }} / {{ order.product_part_number or '-' }} / {{ order.product_description or '' }}</small>
+    </div>
+    <a href="{{ url_for('outsourcing.list_outsourcing') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+{% set badge_class = {
+    '待发料': 'secondary',
+    '已发料': 'primary',
+    '部分完工': 'warning',
+    '已完工': 'success',
+    '已取消': 'danger',
+} %}
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>订单信息</span>
+        <span class="badge bg-{{ badge_class.get(order.status, 'secondary') }}">{{ order.status }}</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-md-4"><strong>加工厂：</strong>{{ order.supplier_name or '-' }}</div>
+            <div class="col-md-4"><strong>委外数量：</strong>{{ order.qty }}</div>
+            <div class="col-md-4"><strong>已收数量：</strong>{{ order.received_qty }}</div>
+            <div class="col-md-4"><strong>产品类型：</strong>{{ order.product_item_type or '-' }}</div>
+            <div class="col-md-4"><strong>来源销售订单：</strong>{{ order.sales_order_no or '-' }}</div>
+            <div class="col-md-4"><strong>交期：</strong>{{ order.due_date or '-' }}</div>
+            <div class="col-md-4"><strong>创建时间：</strong>{{ order.created_at or '-' }}</div>
+            <div class="col-md-4"><strong>更新时间：</strong>{{ order.updated_at or '-' }}</div>
+            <div class="col-md-4"><strong>发料时间：</strong>{{ order.issued_at or '-' }}</div>
+            <div class="col-md-4"><strong>完工时间：</strong>{{ order.completed_at or '-' }}</div>
+            <div class="col-12"><strong>备注：</strong>{{ order.notes or '-' }}</div>
+            <div class="col-12">
+                <strong>外协仓：</strong>
+                {% if sub_warehouse %}
+                <a href="{{ url_for('inventory.stock_overview', warehouse_id=sub_warehouse.id) }}">
+                    {{ sub_warehouse.name }}（{{ sub_warehouse.code }}）
+                </a>
+                {% else %}
+                <span class="text-muted">尚未生成外协仓</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">物料发料进度</div>
+    {% if order.status == '待发料' %}
+    <form method="POST" action="{{ url_for('outsourcing.issue_outsourcing', out_id=order.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% endif %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead>
+                <tr>
+                    <th>内部料号</th>
+                    <th>料号</th>
+                    <th>描述</th>
+                    <th>单位</th>
+                    <th>单套用量</th>
+                    <th>需求量</th>
+                    <th>已发</th>
+                    <th>剩余</th>
+                    <th>在外余料/损耗</th>
+                    {% if order.status == '待发料' %}<th>本次发料</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in materials %}
+                <tr>
+                    <td>{{ m.internal_pn or '-' }}</td>
+                    <td>{{ m.part_number or '-' }}</td>
+                    <td>{{ m.description or '-' }}</td>
+                    <td>{{ m.unit or '-' }}</td>
+                    <td>{{ m.unit_qty }}</td>
+                    <td>{{ m.required_qty }}</td>
+                    <td>{{ m.issued_qty }}</td>
+                    <td>{{ m.remaining_qty }}</td>
+                    <td>{{ m.loss_qty }}</td>
+                    {% if order.status == '待发料' %}
+                    <td>
+                        <input type="number" class="form-control form-control-sm"
+                               name="issue_qty_{{ m.id }}" step="any" min="0"
+                               value="{{ m.remaining_qty }}">
+                    </td>
+                    {% endif %}
+                </tr>
+                {% else %}
+                <tr><td colspan="10" class="text-center text-muted py-3">暂无物料明细</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if order.status == '待发料' %}
+        <div class="card-footer">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-box-arrow-up"></i> 发料</button>
+        </div>
+    </form>
+    {% endif %}
+</div>
+
+{% if order.status in ('已发料', '部分完工') %}
+<div class="card mb-3">
+    <div class="card-header">完工入库</div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('outsourcing.receive_outsourcing', out_id=order.id) }}" class="row g-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="col-md-3">
+                <label class="form-label" for="receive_qty">本次完工入库数量</label>
+                <input type="number" class="form-control" id="receive_qty" name="qty"
+                       step="any" min="0.0001" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="receive_notes">备注</label>
+                <input type="text" class="form-control" id="receive_notes" name="notes">
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+                <button type="submit" class="btn btn-success"><i class="bi bi-box-arrow-in-down"></i> 本次完工入库</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if order.status in ('待发料', '已发料') %}
+<div class="card mb-3">
+    <div class="card-header">取消订单</div>
+    <div class="card-body">
+        <p class="text-muted mb-2">外协仓仍有物料时请先在库存与批次中核销或退回后再取消。</p>
+        <form method="POST" action="{{ url_for('outsourcing.cancel_outsourcing', out_id=order.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-danger" data-confirm="确定取消该委外订单吗？">
+                <i class="bi bi-x-circle"></i> 取消订单
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="card mb-3">
+    <div class="card-header">收货记录</div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead>
+                <tr>
+                    <th>批次号</th>
+                    <th>数量</th>
+                    <th>收货人</th>
+                    <th>时间</th>
+                    <th>备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in receipts %}
+                <tr>
+                    <td><code>{{ r.lot_no or '-' }}</code></td>
+                    <td>{{ r.qty }}</td>
+                    <td>{{ r.received_by_name or '-' }}</td>
+                    <td>{{ r.received_at or '-' }}</td>
+                    <td>{{ r.notes or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted py-3">暂无收货记录</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">库存流水</div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead>
+                <tr>
+                    <th>物料</th>
+                    <th>类型</th>
+                    <th>数量</th>
+                    <th>批次号</th>
+                    <th>从仓库</th>
+                    <th>到仓库</th>
+                    <th>备注</th>
+                    <th>时间</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in moves %}
+                <tr>
+                    <td>{{ m.internal_pn or '-' }} / {{ m.part_number or '-' }}</td>
+                    <td>{{ m.move_type }}</td>
+                    <td>{{ m.qty }}</td>
+                    <td>{{ m.lot_no or '-' }}</td>
+                    <td>{{ m.from_warehouse_name or '-' }}</td>
+                    <td>{{ m.to_warehouse_name or '-' }}</td>
+                    <td>{{ m.notes or '-' }}</td>
+                    <td>{{ m.created_at or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="text-center text-muted py-3">暂无委外库存流水</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
