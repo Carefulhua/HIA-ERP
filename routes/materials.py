@@ -120,9 +120,11 @@ def toggle_material_active(material_id):
 
     if material.get('is_active', 1):
         models.set_material_active(material_id, 0)
+        models.record_audit(session['user_id'], 'part', material_id, 'deactivate')
         flash('物料已作废', 'success')
     else:
         models.set_material_active(material_id, 1)
+        models.record_audit(session['user_id'], 'part', material_id, 'activate')
         flash('物料已恢复', 'success')
     return redirect(url_for('materials.material_detail', material_id=material_id))
 
@@ -136,6 +138,8 @@ def approve_material(material_id):
         return redirect(url_for('materials.material_detail', material_id=material_id))
     comment = request.form.get('review_comment', '').strip()
     if models.review_part(material_id, True, session['user_id'], comment):
+        models.record_audit(session['user_id'], 'part', material_id, 'approve',
+                            {'comment': comment})
         flash('已批准，物料生效', 'success')
     else:
         flash('审批失败：物料不存在或非待审批状态', 'error')
@@ -154,6 +158,8 @@ def reject_material(material_id):
         flash('驳回必须填写原因', 'error')
         return redirect(url_for('materials.material_detail', material_id=material_id))
     if models.review_part(material_id, False, session['user_id'], comment):
+        models.record_audit(session['user_id'], 'part', material_id, 'reject',
+                            {'comment': comment})
         flash('已驳回，物料作废', 'error')
     else:
         flash('操作失败：物料不存在或非待审批状态', 'error')
@@ -274,6 +280,8 @@ def update_material(material_id):
         flash('没有需要修改的字段', 'warning')
     else:
         models.update_material(material_id, fields)
+        models.record_audit(session['user_id'], 'part', material_id, 'update',
+                            {'fields': sorted(fields.keys())})
         flash('物料已更新', 'success')
     return redirect(url_for('materials.material_detail', material_id=material_id))
 
