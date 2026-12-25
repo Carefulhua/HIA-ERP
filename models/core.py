@@ -1,10 +1,11 @@
 import json
 import secrets
 import sqlite3
-import os
 from datetime import datetime
-from config import Config
 from werkzeug.security import generate_password_hash
+
+from .db import get_connection
+from .schema import init_phase0_schema
 
 # Procurement status enum (seven states)
 PROCUREMENT_STATUS = [
@@ -19,17 +20,6 @@ PROCUREMENT_STATUS = [
 
 # Lifecycle status values
 LIFECYCLE_STATUS = ['工作中', '已发布', '变更中', '预发布']
-
-
-def get_connection():
-    """Get database connection with row_factory set"""
-    db_path = Config.DB_PATH
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
 
 
 def validate_status(status):
@@ -377,6 +367,7 @@ def init_db():
         cursor.execute('ALTER TABLE pn_allocation ADD COLUMN reviewed_at TIMESTAMP')
         cursor.execute("UPDATE pn_allocation SET status = 'approved' WHERE status = 'issued'")
 
+    init_phase0_schema(conn)
     conn.commit()
     conn.close()
     ensure_admin_seeded()
