@@ -648,6 +648,87 @@ def test_expand_page_shows_leaves_and_totals(app, client, make_user, login):
     assert '展开结果为空' not in html
 
 
+def test_huge_integer_ids_never_500(app, client, make_user, login):
+    _login_admin(make_user, login)
+    _seed_product_categories(app)
+    product = models.create_product('域控', '成品-HUGE')
+    _raw('LEAF-HUGE')
+    line_id = models.add_product_bom_line(product, 'LEAF-HUGE', qty=1, user_id=1)
+    huge = '9' * 30
+    negative_huge = '-' + huge
+    before_lines = [
+        (l['id'], l['child_part_id'], l['qty'])
+        for l in models.get_product_bom_lines(product)
+    ]
+    before_bom = models.get_product_bom(product)
+    before_audits = _audit_count(product, 'sync_project')
+
+    for pid in (huge, negative_huge):
+        assert client.get(f'/products/{pid}').status_code == 404, pid
+        assert client.get(f'/products/{pid}/sync').status_code == 404, pid
+        assert client.post(
+            f'/products/{pid}',
+            data={'action': 'delete_line', 'line_id': str(line_id)},
+        ).status_code == 404, pid
+        assert client.post(
+            f'/products/{pid}',
+            data={'action': 'add_line', 'child_identifier': 'LEAF-HUGE', 'qty': '1'},
+        ).status_code == 404, pid
+        assert client.post(
+            f'/products/{pid}/sync', data={'project_id': '1'},
+        ).status_code == 404, pid
+
+    for bad_line_id in (huge, negative_huge):
+        resp = client.post(
+            f'/products/{product}',
+            data={'action': 'delete_line', 'line_id': bad_line_id},
+            follow_redirects=True,
+        )
+        assert resp.status_code == 200
+        assert '无效的 BOM 行' in resp.get_data(as_text=True)
+        assert [
+            (l['id'], l['child_part_id'], l['qty'])
+            for l in models.get_product_bom_lines(product)
+        ] == before_lines
+
+    for bad_project_id in (huge, negative_huge):
+        resp = client.post(
+            f'/products/{product}/sync',
+            data={'project_id': bad_project_id},
+            follow_redirects=True,
+        )
+        assert resp.status_code == 200
+        assert '请选择要同步的项目' in resp.get_data(as_text=True)
+
+        resp = client.get(
+            f'/products/{product}/sync?project_id={bad_project_id}',
+            follow_redirects=True,
+        )
+        assert resp.status_code == 200
+        assert '项目参数无效' in resp.get_data(as_text=True)
+
+    assert models.get_product_bom(product) == before_bom
+    assert _audit_count(product, 'sync_project') == before_audits
+    assert models.get_product_bom_lines(product)[0]['id'] == line_id
+
+
+def test_sync_preview_empty_project_hides_confirm_form(app, client, make_user, login):
+    _login_admin(make_user, login)
+    _seed_product_categories(app)
+    product = models.create_product('域控', '成品-空同步')
+    project_id = models.create_project('空项目', '')
+
+    resp = client.get(f'/products/{product}/sync?project_id={project_id}')
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert '没有可同步的 BOM 行' in html
+    assert '确认同步' not in html
+    assert f'action="/products/{product}/sync"' not in html
+    assert 'name="project_id"' not in html
+    assert '返回产品详情' in html
+    assert f'/products/{product}' in html
+
+
 def test_expand_page_flashes_error_on_cycle(app, client, make_user, login):
     _login_admin(make_user, login)
     _seed_product_categories(app)

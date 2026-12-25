@@ -13,6 +13,18 @@ from naming_rules import item_type_for_big_name
 from routes.auth import admin_required
 
 products_bp = Blueprint('products', __name__)
+_SQLITE_INT_MIN = -(2 ** 63)
+_SQLITE_INT_MAX = 2 ** 63 - 1
+
+
+def _parse_int_id(raw, error_message):
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(error_message) from None
+    if not _SQLITE_INT_MIN <= value <= _SQLITE_INT_MAX:
+        raise ValueError(error_message)
+    return value
 
 
 def _get_product_or_404(product_id):
@@ -91,10 +103,9 @@ def product_detail(product_id):
                 )
                 flash('BOM 行已添加', 'success')
             elif action == 'delete_line':
-                try:
-                    line_id = int(request.form.get('line_id', ''))
-                except (TypeError, ValueError):
-                    raise ValueError('无效的 BOM 行') from None
+                line_id = _parse_int_id(
+                    request.form.get('line_id', ''), '无效的 BOM 行'
+                )
                 models.delete_product_bom_line(
                     line_id,
                     product_part_id=product_id,
@@ -137,9 +148,9 @@ def product_sync(product_id):
     if request.method == 'POST':
         project_raw = (request.form.get('project_id') or '').strip()
         try:
-            project_id = int(project_raw)
-        except ValueError:
-            flash('请选择要同步的项目', 'error')
+            project_id = _parse_int_id(project_raw, '请选择要同步的项目')
+        except ValueError as exc:
+            flash(str(exc), 'error')
             return redirect(
                 url_for('products.product_detail', product_id=product_id)
             )
@@ -166,9 +177,9 @@ def product_sync(product_id):
         project_id = bom.get('project_id') if bom else None
     else:
         try:
-            project_id = int(project_raw.strip())
-        except ValueError:
-            flash('项目参数无效', 'error')
+            project_id = _parse_int_id(project_raw.strip(), '项目参数无效')
+        except ValueError as exc:
+            flash(str(exc), 'error')
             return redirect(
                 url_for('products.product_detail', product_id=product_id)
             )

@@ -408,6 +408,70 @@ def test_delete_line_and_clear_header_when_last_line_removed(app):
     assert rows[0]['user_id'] == 5
 
 
+def test_delete_line_from_project_sourced_bom_marks_custom_and_blocks_restore(app):
+    root = _create_raw('DEL-ROOT', item_type='成品')
+    pcba = _create_raw('DEL-PCBA', item_type='半成品')
+    leaf_a = _create_raw('DEL-A')
+    leaf_x = _create_raw('DEL-X')
+    leaf_y = _create_raw('DEL-Y')
+    project_id = models.create_project('AICM', '')
+    with models.transaction() as conn:
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '0', 1, 1)", (root, project_id)
+        )
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '.1', 2, 1)", (leaf_a, project_id)
+        )
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '..2', 1, 1)", (pcba, project_id)
+        )
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '...3', 3, 1)", (leaf_x, project_id)
+        )
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '...3', 4, 1)", (leaf_y, project_id)
+        )
+
+    models.apply_project_bom_sync(project_id, root, user_id=1)
+    pcba_lines = models.get_product_bom_lines(pcba)
+    assert [(l['child_part_id'], l['qty']) for l in pcba_lines] == [
+        (leaf_x, 3.0), (leaf_y, 4.0),
+    ]
+    assert models.get_product_bom(pcba)['source_type'] == 'project'
+
+    models.delete_product_bom_line(pcba_lines[0]['id'], product_part_id=pcba,
+                                   user_id=7)
+    header = models.get_product_bom(pcba)
+    assert header['source_type'] == 'custom'
+    assert header['project_id'] is None
+    assert header['updated_by'] == 7
+    remaining = models.get_product_bom_lines(pcba)
+    assert [l['child_part_id'] for l in remaining] == [leaf_y]
+
+    preview = models.preview_project_bom_sync(project_id, root)
+    assert preview['target_custom'] is False
+    assert [g['product_part_id'] for g in preview['groups']] == [root]
+    assert preview['skip_custom'] == [{
+        'product_part_id': pcba,
+        'part_number': 'DEL-PCBA',
+        'description': '',
+    }]
+    models.apply_project_bom_sync(project_id, root, user_id=2)
+    assert [l['child_part_id'] for l in models.get_product_bom_lines(pcba)] == [leaf_y]
+    assert models.get_product_bom(pcba)['source_type'] == 'custom'
+    assert models.get_product_bom(pcba)['project_id'] is None
+
+    models.delete_product_bom_line(remaining[0]['id'], product_part_id=pcba,
+                                   user_id=7)
+    assert models.get_product_bom(pcba) is None
+    assert models.get_product_bom_lines(pcba) == []
+
+
 def test_get_product_bom_absent(app):
     product = _create_raw('NO-BOM', item_type='成品')
     assert models.get_product_bom(product) is None

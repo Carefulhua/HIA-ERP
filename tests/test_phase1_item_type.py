@@ -61,3 +61,147 @@ def test_aicm_item_type_migration_idempotent(app):
     assert models.get_material(root)['item_type'] == '成品'
     assert models.get_material(pcba)['item_type'] == '半成品'
     assert models.get_material(other)['item_type'] == '原材料'
+
+
+def test_init_db_migrates_phase0_database_with_aicm_data(app):
+    conn = models.get_connection()
+    try:
+        conn.execute('DROP TABLE IF EXISTS product_bom_line')
+        conn.execute('DROP TABLE IF EXISTS product_bom')
+        conn.execute('ALTER TABLE part DROP COLUMN item_type')
+        conn.execute('DELETE FROM schema_version WHERE version = 2')
+        conn.execute('DELETE FROM bom_line')
+        conn.execute('DELETE FROM part')
+        conn.execute('DELETE FROM project')
+        conn.execute("INSERT INTO project (name) VALUES ('AICM')")
+        project_id = conn.execute(
+            "SELECT id FROM project WHERE name = 'AICM'"
+        ).fetchone()[0]
+
+        def insert_part(part_number):
+            cursor = conn.execute(
+                'INSERT INTO part (part_number, description, approval_status) '
+                "VALUES (?, 'legacy', 'approved')",
+                (part_number,),
+            )
+            return int(cursor.lastrowid)
+
+        root = insert_part('AICM-NT4K1T')
+        pcba = insert_part('PCBA w/o SW')
+        leaf = insert_part('CAP-100')
+        other = insert_part('LEGACY-OTHER')
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '0', 1, 1)", (root, project_id)
+        )
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '.1', 2, 1)", (leaf, project_id)
+        )
+        conn.execute(
+            "INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) "
+            "VALUES (?, ?, '..2', 1, 1)", (pcba, project_id)
+        )
+        conn.commit()
+
+        versions_before = {r[0] for r in conn.execute(
+            'SELECT version FROM schema_version'
+        )}
+        assert versions_before == {1}
+        assert 'item_type' not in {
+            r[1] for r in conn.execute('PRAGMA table_info(part)')
+        }
+        users_before = [tuple(r) for r in conn.execute(
+            'SELECT id, username, role, is_active FROM users ORDER BY id'
+        )]
+        assert users_before
+    finally:
+        conn.close()
+
+    models.init_db()
+
+    conn = models.get_connection()
+    try:
+        assert 'item_type' in {r[1] for r in conn.execute('PRAGMA table_info(part)')}
+        tables = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )}
+        assert {'product_bom', 'product_bom_line'} <= tables
+        assert [tuple(r) for r in conn.execute(
+            'SELECT id, username, role, is_active FROM users ORDER BY id'
+        )] == users_before
+
+        def item_type(part_id):
+            return conn.execute(
+                'SELECT item_type FROM part WHERE id = ?', (part_id,)
+            ).fetchone()[0]
+
+        assert item_type(root) == '成品'
+        assert item_type(pcba) == '半成品'
+        assert item_type(leaf) == '原材料'
+        assert item_type(other) == '原材料'
+
+        cursor = conn.execute(
+            "INSERT INTO part (part_number) VALUES ('DEFAULT-NEW')"
+        )
+        default_new = int(cursor.lastrowid)
+        conn.commit()
+        assert item_type(default_new) == '原材料'
+        assert {r[0] for r in conn.execute(
+            'SELECT version FROM schema_version'
+        )} == {1, 2}
+
+        conn.execute(
+            "INSERT INTO product_bom (product_part_id, source_type) "
+            "VALUES (?, 'custom')", (root,)
+        )
+        conn.execute(
+            'INSERT INTO product_bom_line (product_part_id, child_part_id, qty) '
+            'VALUES (?, ?, 2)', (root, leaf)
+        )
+        conn.commit()
+        parts_before = [tuple(r) for r in conn.execute(
+            'SELECT id, part_number, item_type FROM part ORDER BY id'
+        )]
+        projects_before = [tuple(r) for r in conn.execute(
+            'SELECT id, name FROM project ORDER BY id'
+        )]
+        bom_lines_before = [tuple(r) for r in conn.execute(
+            'SELECT id, part_id, project_id, level, quantity FROM bom_line ORDER BY id'
+        )]
+        product_bom_before = [tuple(r) for r in conn.execute(
+            'SELECT product_part_id, source_type, project_id FROM product_bom ORDER BY id'
+        )]
+        product_lines_before = [tuple(r) for r in conn.execute(
+            'SELECT product_part_id, child_part_id, qty FROM product_bom_line ORDER BY id'
+        )]
+    finally:
+        conn.close()
+
+    models.init_db()
+
+    conn = models.get_connection()
+    try:
+        assert [tuple(r) for r in conn.execute(
+            'SELECT id, username, role, is_active FROM users ORDER BY id'
+        )] == users_before
+        assert [tuple(r) for r in conn.execute(
+            'SELECT id, part_number, item_type FROM part ORDER BY id'
+        )] == parts_before
+        assert [tuple(r) for r in conn.execute(
+            'SELECT id, name FROM project ORDER BY id'
+        )] == projects_before
+        assert [tuple(r) for r in conn.execute(
+            'SELECT id, part_id, project_id, level, quantity FROM bom_line ORDER BY id'
+        )] == bom_lines_before
+        assert [tuple(r) for r in conn.execute(
+            'SELECT product_part_id, source_type, project_id FROM product_bom ORDER BY id'
+        )] == product_bom_before
+        assert [tuple(r) for r in conn.execute(
+            'SELECT product_part_id, child_part_id, qty FROM product_bom_line ORDER BY id'
+        )] == product_lines_before
+        assert {r[0] for r in conn.execute(
+            'SELECT version FROM schema_version'
+        )} == {1, 2}
+    finally:
+        conn.close()

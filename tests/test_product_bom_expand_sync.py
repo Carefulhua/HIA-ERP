@@ -525,3 +525,67 @@ def test_expand_depth_limit_20_and_chain_of_22(app):
         models.add_product_bom_line(parts[i], f'CHAIN-{i + 1}', qty=1)
     with pytest.raises(ValueError, match='BOM 层级超过 20 层'):
         models.expand_product_bom(parts[0])
+
+
+def test_preview_stack_unwinds_between_product_type_siblings(app):
+    root = _create_raw('STACK-ROOT', item_type='成品')
+    leaf_1 = _create_raw('STACK-L1', item_type='原材料')
+    sub_a = _create_raw('STACK-SUBA', item_type='半成品')
+    leaf_a = _create_raw('STACK-LEAFA', item_type='原材料')
+    sub_b = _create_raw('STACK-SUBB', item_type='半成品')
+    leaf_b = _create_raw('STACK-LEAFB', item_type='原材料')
+    shallow = _create_raw('STACK-SHALLOW', item_type='原材料')
+    project_id = models.create_project('AICM', '')
+    with models.transaction() as conn:
+        def add(part_id, level, qty):
+            conn.execute(
+                'INSERT INTO bom_line (part_id, project_id, level, quantity, is_active) '
+                'VALUES (?, ?, ?, ?, 1)',
+                (part_id, project_id, level, qty),
+            )
+
+        add(root, '0', 1)
+        add(leaf_1, '.1', 2)
+        add(sub_a, '..2', 1)
+        add(leaf_a, '...3', 5)
+        add(sub_b, '..2', 1)
+        add(leaf_b, '...3', 7)
+        add(shallow, '.1', 3)
+
+    preview = models.preview_project_bom_sync(project_id, root)
+    groups = {g['product_part_id']: g for g in preview['groups']}
+    assert set(groups) == {root, sub_a, sub_b}
+    assert [(l['child_part_id'], l['qty']) for l in groups[root]['lines']] == [
+        (leaf_1, 2.0), (sub_a, 1.0), (sub_b, 1.0), (shallow, 3.0),
+    ]
+    assert [(l['child_part_id'], l['qty']) for l in groups[sub_a]['lines']] == [
+        (leaf_a, 5.0),
+    ]
+    assert [(l['child_part_id'], l['qty']) for l in groups[sub_b]['lines']] == [
+        (leaf_b, 7.0),
+    ]
+    sub_a_children = {l['child_part_id'] for l in groups[sub_a]['lines']}
+    assert leaf_b not in sub_a_children
+    root_children = {l['child_part_id'] for l in groups[root]['lines']}
+    assert leaf_b not in root_children
+
+
+def test_expand_treats_product_type_without_bom_lines_as_leaf(app):
+    root = _create_raw('LEAFSEMI-ROOT', item_type='成品')
+    semi = _create_raw(
+        'LEAFSEMI-SUB', item_type='半成品',
+        internal_pn='7001000001', description='无 BOM 半成品',
+    )
+    raw = _create_raw('LEAFSEMI-RAW', item_type='原材料')
+    models.add_product_bom_line(root, 'LEAFSEMI-SUB', qty=2, loss_rate=0.1)
+    models.add_product_bom_line(root, 'LEAFSEMI-RAW', qty=3)
+    assert models.get_product_bom_lines(semi) == []
+
+    result = models.expand_product_bom(root)
+    by_id = {r['part_id']: r for r in result}
+    assert set(by_id) == {semi, raw}
+    assert by_id[semi]['item_type'] == '半成品'
+    assert by_id[semi]['internal_pn'] == '7001000001'
+    assert by_id[semi]['description'] == '无 BOM 半成品'
+    assert by_id[semi]['qty'] == pytest.approx(2.2)
+    assert by_id[raw]['qty'] == pytest.approx(3.0)

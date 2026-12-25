@@ -100,9 +100,6 @@
     </div>
 </div>
 {% endfor %}
-{% else %}
-<div class="alert alert-secondary">没有可同步的 BOM 行。</div>
-{% endif %}
 
 <form method="POST" action="{{ url_for('products.product_sync', product_id=product.id) }}" class="d-inline">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -114,5 +111,11 @@
 <a href="{{ url_for('products.product_detail', product_id=product.id) }}" class="btn btn-outline-secondary ms-2">
     返回产品详情
 </a>
+{% else %}
+<div class="alert alert-secondary">没有可同步的 BOM 行。</div>
+<a href="{{ url_for('products.product_detail', product_id=product.id) }}" class="btn btn-outline-secondary mt-2">
+    返回产品详情
+</a>
+{% endif %}
 {% endif %}
 {% endblock %}

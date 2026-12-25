@@ -16,6 +16,15 @@ from .db import get_connection, transaction
 
 PRODUCT_ITEM_TYPES = ('成品', '半成品')
 _PRODUCT_TYPE_PLACEHOLDERS = ', '.join('?' for _ in PRODUCT_ITEM_TYPES)
+_SQLITE_INT_MIN = -(2 ** 63)
+_SQLITE_INT_MAX = 2 ** 63 - 1
+
+
+def _out_of_range_int(value: Any) -> bool:
+    """True only for Python ints outside SQLite's signed 64-bit range."""
+    return isinstance(value, int) and not (
+        _SQLITE_INT_MIN <= value <= _SQLITE_INT_MAX
+    )
 
 __all__ = [
     'PRODUCT_ITEM_TYPES',
@@ -70,6 +79,8 @@ def get_products(search: str = '', item_type: str | None = None) -> list[dict[st
 
 def get_product(product_part_id: int) -> dict[str, Any] | None:
     """按 id 取产品主档；不存在或非成品/半成品返回 None。"""
+    if _out_of_range_int(product_part_id):
+        return None
     conn = get_connection()
     try:
         row = conn.execute(
@@ -127,6 +138,8 @@ def create_product(category: str, part_number: str, description: str = '',
 
 def get_product_bom(product_part_id: int) -> dict[str, Any] | None:
     """取产品 BOM 表头；未维护返回 None。"""
+    if _out_of_range_int(product_part_id):
+        return None
     conn = get_connection()
     try:
         row = conn.execute(
@@ -140,6 +153,8 @@ def get_product_bom(product_part_id: int) -> dict[str, Any] | None:
 
 def get_product_bom_lines(product_part_id: int) -> list[dict[str, Any]]:
     """取产品 BOM 行（join 子件主档字段），按 sort_order, id 排序。"""
+    if _out_of_range_int(product_part_id):
+        return []
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -235,6 +250,8 @@ def add_product_bom_line(product_part_id: int, child_identifier: str,
                          loss_rate: float | str = 0.0, notes: str = '',
                          user_id: int | None = None) -> int:
     """给产品添加自定义 BOM 行（整体事务），返回新行 id。"""
+    if _out_of_range_int(product_part_id):
+        raise ValueError('产品不存在或不是成品/半成品')
     with transaction() as conn:
         product = conn.execute(
             'SELECT id, item_type FROM part WHERE id = ?', (product_part_id,)
@@ -310,6 +327,10 @@ def add_product_bom_line(product_part_id: int, child_identifier: str,
 def delete_product_bom_line(line_id: int, product_part_id: int | None = None,
                             user_id: int | None = None) -> None:
     """删除产品 BOM 行；删空时移除表头并写审计。"""
+    if _out_of_range_int(line_id):
+        raise ValueError('BOM 行不存在')
+    if _out_of_range_int(product_part_id):
+        raise ValueError('BOM 行不存在或不属于该产品')
     with transaction() as conn:
         row = conn.execute(
             'SELECT id, product_part_id, child_part_id FROM product_bom_line WHERE id = ?',
@@ -331,6 +352,13 @@ def delete_product_bom_line(line_id: int, product_part_id: int | None = None,
                 'DELETE FROM product_bom WHERE product_part_id = ?',
                 (actual_product_id,),
             )
+        else:
+            conn.execute(
+                "UPDATE product_bom SET source_type = 'custom', project_id = NULL, "
+                'updated_by = COALESCE(?, updated_by), '
+                'updated_at = CURRENT_TIMESTAMP WHERE product_part_id = ?',
+                (user_id, actual_product_id),
+            )
         log_audit(conn, user_id, 'product_bom', actual_product_id, 'delete_line', {
             'line_id': line_id,
             'child_part_id': child_part_id,
@@ -342,6 +370,8 @@ def expand_product_bom(product_part_id: int, qty: float = 1.0) -> list[dict[str,
     qty_value = _parse_finite_number(qty, '用量必须是大于 0 的数字')
     if qty_value <= 0:
         raise ValueError('用量必须是大于 0 的数字')
+    if _out_of_range_int(product_part_id):
+        raise ValueError('产品不存在或不是成品/半成品')
 
     conn = get_connection()
     try:
@@ -424,6 +454,10 @@ def _part_meta(row: Any, part_id: int) -> dict[str, Any]:
 def _preview_project_bom_sync(conn, project_id: int,
                               product_part_id: int) -> dict[str, Any]:
     """在调用方连接内预览项目 BOM 同步计划（不写库）。"""
+    if _out_of_range_int(project_id):
+        raise ValueError('项目不存在')
+    if _out_of_range_int(product_part_id):
+        raise ValueError('产品不存在或不是成品/半成品')
     project = conn.execute(
         'SELECT id, name FROM project WHERE id = ?', (project_id,)
     ).fetchone()
