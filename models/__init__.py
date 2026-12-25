@@ -15,3 +15,4 @@ from .inventory import (
     stock_out,
 )
 from .purchasing import *
+from .products import *
