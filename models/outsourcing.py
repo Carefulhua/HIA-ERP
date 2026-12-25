@@ -5,6 +5,12 @@ from typing import Any
 
 from .audit import log_audit
 from .db import get_connection, transaction
+from .inventory import (
+    get_or_create_main_warehouse,
+    get_or_create_subcontract_warehouse,
+    stock_in,
+    stock_move_fifo,
+)
 from .products import (
     PRODUCT_ITEM_TYPES,
     expand_product_bom_on_conn,
@@ -25,6 +31,8 @@ __all__ = [
     'get_default_outsourcing_supplier',
     'get_outsourcing_supplier_defaults',
     'cancel_outsourcing_order',
+    'issue_outsourcing_materials',
+    'get_outsourcing_moves',
 ]
 
 
@@ -315,3 +323,178 @@ def cancel_outsourcing_order(out_id, user_id=None) -> None:
             'out_no': order['out_no'],
             'from_status': status,
         })
+
+
+def _parse_issue_amount(value: Any) -> float:
+    error_message = '发料数量格式错误'
+    if isinstance(value, bool) or value is None:
+        raise ValueError(error_message)
+    if isinstance(value, (int, float)):
+        try:
+            parsed = float(value)
+        except OverflowError as exc:
+            raise ValueError(error_message) from exc
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            raise ValueError(error_message)
+        try:
+            parsed = float(text)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(error_message) from exc
+    else:
+        raise ValueError(error_message)
+    if not math.isfinite(parsed):
+        raise ValueError(error_message)
+    return parsed
+
+
+def issue_outsourcing_materials(out_id, issues=None, user_id=None) -> dict[str, Any]:
+    """委外发料：主仓 FIFO 出库并发至加工厂外协仓；可部分发料。"""
+    actor = _optional_user_id(user_id)
+    with transaction() as conn:
+        parsed_id = _parse_id(out_id, '委外订单不存在')
+        order = conn.execute(
+            'SELECT id, out_no, supplier_id, status FROM outsourcing_order WHERE id = ?',
+            (parsed_id,),
+        ).fetchone()
+        if not order:
+            raise ValueError('委外订单不存在')
+        if order['status'] != '待发料':
+            raise ValueError(f"当前状态 {order['status']} 不可发料")
+
+        material_rows = conn.execute('''
+            SELECT om.id, om.part_id, om.unit_qty, om.required_qty,
+                   om.issued_qty, p.part_number
+            FROM outsourcing_material om
+            JOIN part p ON p.id = om.part_id
+            WHERE om.out_id = ?
+            ORDER BY om.id
+        ''', (parsed_id,)).fetchall()
+        materials = {int(row['id']): row for row in material_rows}
+
+        if issues is None:
+            assignments: dict[int, float] = {}
+            for material_id, row in materials.items():
+                remaining = float(row['required_qty']) - float(row['issued_qty'])
+                if remaining > 1e-9:
+                    assignments[material_id] = remaining
+        else:
+            if not isinstance(issues, dict):
+                raise ValueError('发料数量格式错误')
+            assignments = {}
+            for raw_material_id, raw_amount in issues.items():
+                material_id = _parse_id(raw_material_id, '发料明细不存在')
+                row = materials.get(material_id)
+                if row is None:
+                    raise ValueError('发料明细不存在')
+                amount = _parse_issue_amount(raw_amount)
+                if amount <= 0:
+                    continue
+                remaining = float(row['required_qty']) - float(row['issued_qty'])
+                if amount > remaining + 1e-9:
+                    raise ValueError(f"物料 {row['part_number']} 发料数量超过需求量")
+                assignments[material_id] = amount
+
+        if not assignments:
+            raise ValueError('请填写发料数量')
+
+        main_wh = get_or_create_main_warehouse(conn)
+        sub_wh = get_or_create_subcontract_warehouse(conn, int(order['supplier_id']))
+        out_no = order['out_no']
+        issued: dict[int, float] = {}
+        for material_id, amount in assignments.items():
+            row = materials[material_id]
+            part_id = int(row['part_id'])
+            stock_move_fifo(
+                conn, part_id=part_id, warehouse_id=main_wh, qty=amount,
+                move_type='委外发料', ref_type='outsourcing_order',
+                ref_id=parsed_id, operator_id=actor, notes=out_no,
+            )
+            stock_in(
+                conn, part_id=part_id, warehouse_id=sub_wh, qty=amount,
+                move_type='委外发料', lot_no=f'{out_no}-{part_id}',
+                supplier_id=int(order['supplier_id']), source_type='outsourcing_issue',
+                source_id=parsed_id, ref_type='outsourcing_order',
+                ref_id=parsed_id, operator_id=actor, notes=out_no,
+            )
+            conn.execute(
+                'UPDATE outsourcing_material SET issued_qty = issued_qty + ? WHERE id = ?',
+                (amount, material_id),
+            )
+            issued[material_id] = amount
+
+        received_row = conn.execute(
+            'SELECT COALESCE(SUM(qty), 0) FROM outsourcing_receipt WHERE out_id = ?',
+            (parsed_id,),
+        ).fetchone()
+        received_total = float(received_row[0])
+
+        all_issued = True
+        refreshed = conn.execute(
+            'SELECT id, part_id, unit_qty, required_qty, issued_qty '
+            'FROM outsourcing_material WHERE out_id = ? ORDER BY id',
+            (parsed_id,),
+        ).fetchall()
+        for row in refreshed:
+            issued_qty = float(row['issued_qty'])
+            required_qty = float(row['required_qty'])
+            loss_qty = max(0.0, issued_qty - float(row['unit_qty']) * received_total)
+            if loss_qty <= 1e-9:
+                loss_qty = 0.0
+            conn.execute(
+                'UPDATE outsourcing_material SET loss_qty = ? WHERE id = ?',
+                (loss_qty, int(row['id'])),
+            )
+            if issued_qty < required_qty - 1e-9:
+                all_issued = False
+
+        if all_issued:
+            new_status = '已发料'
+            conn.execute(
+                "UPDATE outsourcing_order SET status = '已发料', "
+                'issued_at = COALESCE(issued_at, CURRENT_TIMESTAMP), '
+                'updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                (parsed_id,),
+            )
+        else:
+            new_status = '待发料'
+            conn.execute(
+                'UPDATE outsourcing_order SET updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                (parsed_id,),
+            )
+
+        from .demand import refresh_demand_reservations
+        refresh_demand_reservations(conn)
+
+        log_audit(conn, actor, 'outsourcing_order', parsed_id, 'issue', {
+            'out_no': out_no,
+            'issued': {str(mid): amt for mid, amt in issued.items()},
+            'status': new_status,
+        })
+        return {'status': new_status, 'issued': issued}
+
+
+def get_outsourcing_moves(out_id) -> list[dict[str, Any]]:
+    """查询委外单关联库存流水（按 id 升序），含物料/批次/仓库名称。"""
+    parsed_id = _safe_id(out_id)
+    if parsed_id is None:
+        return []
+    conn = get_connection()
+    try:
+        rows = conn.execute('''
+            SELECT sm.*, p.internal_pn, p.part_number, p.description,
+                   sl.lot_no AS lot_no,
+                   fw.name AS from_warehouse_name,
+                   tw.name AS to_warehouse_name
+            FROM stock_move sm
+            JOIN part p ON p.id = sm.part_id
+            LEFT JOIN stock_lot sl ON sl.id = sm.lot_id
+            LEFT JOIN warehouse fw ON fw.id = sm.from_warehouse_id
+            LEFT JOIN warehouse tw ON tw.id = sm.to_warehouse_id
+            WHERE sm.ref_type = 'outsourcing_order' AND sm.ref_id = ?
+            ORDER BY sm.id
+        ''', (parsed_id,)).fetchall()
+    finally:
+        conn.close()
+    return [dict(row) for row in rows]
