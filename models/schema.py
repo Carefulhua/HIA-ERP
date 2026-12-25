@@ -101,3 +101,61 @@ def init_phase0_schema(conn) -> None:
 
     from .inventory import migrate_initial_stock
     migrate_initial_stock(conn)
+
+
+def init_phase1_schema(conn) -> None:
+    """Create phase-1 tables/columns, migrate AICM item types, record version 2. Idempotent inside caller transaction."""
+    ensure_columns(conn, 'part', {'item_type': "TEXT NOT NULL DEFAULT '原材料'"})
+
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS product_bom (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_part_id INTEGER NOT NULL UNIQUE,
+            source_type TEXT NOT NULL,
+            project_id INTEGER,
+            notes TEXT DEFAULT '',
+            updated_by INTEGER,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (product_part_id) REFERENCES part(id),
+            FOREIGN KEY (project_id) REFERENCES project(id)
+        )
+    ''')
+
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS product_bom_line (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_part_id INTEGER NOT NULL,
+            child_part_id INTEGER NOT NULL,
+            qty REAL NOT NULL DEFAULT 1,
+            loss_rate REAL NOT NULL DEFAULT 0,
+            notes TEXT DEFAULT '',
+            sort_order INTEGER DEFAULT 0,
+            source_bom_line_id INTEGER,
+            FOREIGN KEY (product_part_id) REFERENCES part(id),
+            FOREIGN KEY (child_part_id) REFERENCES part(id)
+        )
+    ''')
+    conn.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS uq_pbom_line '
+        'ON product_bom_line(product_part_id, child_part_id)'
+    )
+
+    aicm = conn.execute("SELECT id FROM project WHERE name = 'AICM'").fetchone()
+    if aicm:
+        project_id = aicm[0]
+        conn.execute('''
+            UPDATE part SET item_type = '成品'
+            WHERE id IN (
+                SELECT part_id FROM bom_line
+                WHERE project_id = ? AND is_active = 1 AND level = '0'
+            )
+        ''', (project_id,))
+        conn.execute('''
+            UPDATE part SET item_type = '半成品'
+            WHERE id IN (
+                SELECT part_id FROM bom_line
+                WHERE project_id = ? AND is_active = 1 AND level = '..2'
+            )
+        ''', (project_id,))
+
+    conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (2)')

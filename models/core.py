@@ -4,8 +4,10 @@ import sqlite3
 from datetime import datetime
 from werkzeug.security import generate_password_hash
 
+import naming_rules
+
 from .db import get_connection
-from .schema import init_phase0_schema
+from .schema import init_phase0_schema, init_phase1_schema
 
 # Procurement status enum (seven states)
 PROCUREMENT_STATUS = [
@@ -368,6 +370,7 @@ def init_db():
         cursor.execute("UPDATE pn_allocation SET status = 'approved' WHERE status = 'issued'")
 
     init_phase0_schema(conn)
+    init_phase1_schema(conn)
     conn.commit()
     conn.close()
     ensure_admin_seeded()
@@ -1066,9 +1069,16 @@ def create_material(project_id, fields):
         'lead_time_days', 'moq', 'lifecycle_status', 'alternative_parts',
         'notes', 'datasheet_link', 'category', 'supplier_pn',
         'symbol_name', 'footprint', 'symbol_lib', 'footprint_lib',
-        'approval_status', 'created_by',
+        'approval_status', 'created_by', 'item_type',
     }
     data = {k: v for k, v in fields.items() if k in allowed and v is not None}
+    explicit_item_type = data.get('item_type')
+    if explicit_item_type is not None:
+        if explicit_item_type not in naming_rules.ITEM_TYPES:
+            raise ValueError(f'无效的物料类型：{explicit_item_type}')
+        item_type = explicit_item_type
+    else:
+        item_type = naming_rules.item_type_for_category(data.get('category'))
     data.setdefault('unit', 'PCS')
     data.setdefault('procurement_status', '未采购')
     data.setdefault('lifecycle_status', '工作中')
@@ -1088,13 +1098,15 @@ def create_material(project_id, fields):
                           stock_qty, unit_price, total_price, lead_time_days,
                           moq, alternative_parts, notes, datasheet_link,
                           symbol_name, footprint, symbol_lib, footprint_lib,
-                          project_name, source, is_active, approval_status, created_by)
+                          project_name, source, is_active, approval_status, created_by,
+                          item_type)
         VALUES (:internal_pn, :part_number, :description, :category,
                 :manufacturer, :unit, :lifecycle_status, :procurement_status,
                 :stock_qty, :unit_price, :total_price, :lead_time_days,
                 :moq, :alternative_parts, :notes, :datasheet_link,
                 :symbol_name, :footprint, :symbol_lib, :footprint_lib,
-                :project_name, 'manual', 1, :approval_status, :created_by)
+                :project_name, 'manual', 1, :approval_status, :created_by,
+                :item_type)
     ''', {
         'internal_pn': data.get('internal_pn') or None,
         'part_number': data.get('part_number', ''),
@@ -1119,6 +1131,7 @@ def create_material(project_id, fields):
         'project_name': data.get('project_name', ''),
         'approval_status': data.get('approval_status', 'pending'),
         'created_by': data.get('created_by'),
+        'item_type': item_type,
     })
     new_id = cursor.lastrowid
 

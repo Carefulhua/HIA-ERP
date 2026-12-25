@@ -148,6 +148,32 @@ def build_category_map(path=None):
     return {rule.category: rule for rule in load_naming_rules(path)}
 
 
+ITEM_TYPES = ('成品', '半成品', '原材料', '包材')
+
+
+def item_type_for_big_name(big_name):
+    """大类名称映射为物料类型。"""
+    if big_name == '成品':
+        return '成品'
+    if big_name == '半成品':
+        return '半成品'
+    if big_name == '辅材类':
+        return '包材'
+    return '原材料'
+
+
+def item_type_for_category(category, rules=None):
+    """按分类/中类名称查找命名规则大类，并映射为物料类型。"""
+    if not category:
+        return '原材料'
+    if rules is None:
+        rules = load_naming_rules()
+    for rule in rules:
+        if rule.category == category or rule.mid_name == category:
+            return item_type_for_big_name(rule.big_name)
+    return '原材料'
+
+
 if __name__ == '__main__':
     for rule in load_naming_rules():
         print(rule.to_dict())
