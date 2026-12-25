@@ -22,4 +22,5 @@ from .inventory import (
 from .purchasing import *
 from .products import *
 from .customers import *
+from .demand import *
 from .orders import *

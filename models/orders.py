@@ -1,11 +1,12 @@
 """销售订单模型：草稿创建、校验与查询。"""
 
 import math
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from .audit import log_audit
 from .db import get_connection, transaction
+from .demand import create_order_demands, get_order_demands, summarize_kitting
 from .products import PRODUCT_ITEM_TYPES
 from .sequence import next_document_number
 
@@ -22,6 +23,8 @@ __all__ = [
     'get_sales_orders',
     'get_sales_order',
     'get_sales_order_lines',
+    'confirm_sales_order',
+    'get_sales_order_view',
 ]
 
 
@@ -245,3 +248,86 @@ def get_sales_order_lines(order_id: int) -> list[dict[str, Any]]:
     finally:
         conn.close()
     return [dict(row) for row in rows]
+
+
+def confirm_sales_order(order_id: int, user_id: int | None = None) -> dict[str, Any]:
+    """确认草稿销售订单（单事务）：净额展开需求、置已确认并写审计。"""
+    with transaction() as conn:
+        parsed_id = _parse_id(order_id)
+        if parsed_id is None:
+            raise ValueError('订单不存在')
+        order = conn.execute(
+            'SELECT id, status FROM sales_order WHERE id = ?', (parsed_id,)
+        ).fetchone()
+        if not order:
+            raise ValueError('订单不存在')
+        status = order['status']
+        if status != '草稿':
+            raise ValueError(f'当前状态 {status} 不可确认')
+        line_count = conn.execute(
+            'SELECT COUNT(*) FROM sales_order_line WHERE order_id = ?',
+            (parsed_id,),
+        ).fetchone()[0]
+        if line_count == 0:
+            raise ValueError('订单至少需要一行产品')
+        counts = create_order_demands(conn, parsed_id)
+        conn.execute(
+            "UPDATE sales_order SET status = '已确认', updated_at = ? WHERE id = ?",
+            (datetime.now().isoformat(), parsed_id),
+        )
+        log_audit(conn, user_id, 'sales_order', parsed_id, 'confirm', {
+            'demand_count': counts['demand_count'],
+            'reservation_count': counts['reservation_count'],
+        })
+        return {
+            'status': '已确认',
+            'demand_count': counts['demand_count'],
+            'reservation_count': counts['reservation_count'],
+        }
+
+
+def get_sales_order_view(order_id: int) -> dict[str, Any] | None:
+    """订单详情视图：订单、逐行齐套、需求明细与整体齐套（只读）。"""
+    parsed_id = _parse_id(order_id)
+    if parsed_id is None:
+        return None
+    conn = get_connection()
+    try:
+        order_row = conn.execute('''
+            SELECT so.*, c.name AS customer_name
+            FROM sales_order so
+            LEFT JOIN customer c ON so.customer_id = c.id
+            WHERE so.id = ?
+        ''', (parsed_id,)).fetchone()
+        if not order_row:
+            return None
+        line_rows = conn.execute('''
+            SELECT l.id, l.order_id, l.product_part_id, l.qty, l.unit_price,
+                   l.amount, l.due_date, l.shipped_qty, l.status, l.notes,
+                   p.internal_pn, p.part_number, p.description, p.unit, p.item_type
+            FROM sales_order_line l
+            JOIN part p ON p.id = l.product_part_id
+            WHERE l.order_id = ?
+            ORDER BY l.id
+        ''', (parsed_id,)).fetchall()
+    finally:
+        conn.close()
+
+    lines = [dict(row) for row in line_rows]
+    demands = get_order_demands(parsed_id)
+    demands_by_line: dict[int, list[dict[str, Any]]] = {}
+    for demand in demands:
+        demands_by_line.setdefault(int(demand['order_line_id']), []).append(demand)
+    for line in lines:
+        summary = summarize_kitting(demands_by_line.get(int(line['id']), []))
+        line['kitting_status'] = summary['kitting_status']
+        line['required_qty'] = summary['required_qty']
+        line['covered_qty'] = summary['covered_qty']
+        line['gap_qty'] = summary['gap_qty']
+    return {
+        'order': dict(order_row),
+        'lines': lines,
+        'demands': demands,
+        'kitting': summarize_kitting(demands),
+        'order_amount': sum(float(line['amount'] or 0) for line in lines),
+    }
