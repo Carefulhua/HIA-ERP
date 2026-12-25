@@ -17,6 +17,7 @@
                 </ul>
 
                 <form method="POST" {% if req_type == 'upgrade' and not upgrade_preview %}enctype="multipart/form-data"{% endif %}>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     {% if line %}
                     <div class="alert alert-secondary">
                         <strong>目标 BOM 行</strong>：{{ line.project_name }} ·

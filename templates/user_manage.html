@@ -24,6 +24,7 @@
                         <span class="badge bg-primary">管理员</span>
                         {% else %}
                         <form method="POST" action="{{ url_for('users.user_change_role', user_id=u.id) }}" class="d-inline-flex align-items-center gap-1">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <select name="role" class="form-select form-select-sm" style="width:auto;">
                                 <option value="user" {{ 'selected' if u.role == 'user' }}>普通用户</option>
                                 <option value="approver" {{ 'selected' if u.role == 'approver' }}>审批员</option>
@@ -40,6 +41,7 @@
                         <div class="d-flex gap-1">
                             {% if u.id != 1 %}
                             <form method="POST" action="{{ url_for('users.user_toggle_active', user_id=u.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button class="btn btn-sm btn-outline-{{ 'success' if not u.is_active else 'warning' }}">
                                     {{ '启用' if not u.is_active else '停用' }}
                                 </button>
@@ -52,6 +54,7 @@
                             <div class="modal-dialog modal-sm">
                                 <div class="modal-content">
                                     <form method="POST" action="{{ url_for('users.user_reset_password', user_id=u.id) }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <div class="modal-header"><h6 class="modal-title">重置密码 - {{ u.username }}</h6>
                                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                                         <div class="modal-body">
@@ -78,6 +81,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('users.user_create') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header"><h6 class="modal-title">创建用户</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                 <div class="modal-body">

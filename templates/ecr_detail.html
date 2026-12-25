@@ -141,12 +141,14 @@
         <div class="card">
             <div class="card-body">
                 <form method="POST" action="{{ url_for('changes.approve_ecr', ecr_id=ecr.id) }}" class="mb-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="input-group">
                         <input type="text" class="form-control" name="review_comment" placeholder="审批意见（选填）">
                         <button class="btn btn-success" type="submit"><i class="bi bi-check-lg"></i> 通过并生成 ECO</button>
                     </div>
                 </form>
                 <form method="POST" action="{{ url_for('changes.reject_ecr', ecr_id=ecr.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="input-group">
                         <input type="text" class="form-control" name="review_comment" placeholder="驳回原因">
                         <button class="btn btn-danger" type="submit"><i class="bi bi-x-lg"></i> 驳回</button>

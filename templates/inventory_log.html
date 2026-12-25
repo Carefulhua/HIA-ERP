@@ -41,6 +41,7 @@
             <div class="card-header">库存调整</div>
             <div class="card-body">
                 <form method="POST" action="{{ url_for('inventory.adjust_stock', material_id=material.id) }}" class="row g-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="col-md-3">
                         <select class="form-select" name="log_type">
                             {% for t in log_types %}

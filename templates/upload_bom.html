@@ -11,6 +11,7 @@
             <div class="card-header">上传BOM Excel文件</div>
             <div class="card-body">
                 <form method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <!-- File selection -->
                     <div class="mb-3">
                         <label class="form-label">选择BOM文件（.xlsx）</label>

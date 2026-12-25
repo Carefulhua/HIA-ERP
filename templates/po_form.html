@@ -11,6 +11,7 @@
 <div class="card">
     <div class="card-body">
         <form method="POST" id="poForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="row mb-3">
                 <div class="col-md-6">
                     <label class="form-label">供应商 <span class="text-danger">*</span></label>

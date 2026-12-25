@@ -12,11 +12,13 @@
         {% if material.approval_status == 'pending' and is_approver %}
         <form method="POST" action="{{ url_for('materials.approve_material', material_id=material.id) }}" class="d-inline"
               onsubmit="var c=this.querySelector('input[name=review_comment]');c.value=(c.value||prompt('审批备注（选填）',''))||'';">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="review_comment" value="">
             <button type="submit" class="btn btn-success"><i class="bi bi-check-lg"></i> 通过</button>
         </form>
         <form method="POST" action="{{ url_for('materials.reject_material', material_id=material.id) }}" class="d-inline"
               onsubmit="var c=this.querySelector('input[name=review_comment]');c.value=prompt('驳回原因（必填）','');return !!c.value;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="review_comment" value="">
             <button type="submit" class="btn btn-danger"><i class="bi bi-x-lg"></i> 驳回</button>
         </form>
@@ -26,6 +28,7 @@
             <i class="bi bi-pencil"></i> 编辑
         </button>
         <form method="POST" action="{{ url_for('materials.toggle_material_active', material_id=material.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if material.is_active %}
             <button type="submit" class="btn btn-outline-danger" data-confirm="确定作废该物料？作废后将从清单隐藏。">
                 <i class="bi bi-slash-circle"></i> 作废
@@ -76,6 +79,7 @@
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('materials.update_material', material_id=material.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
                     <h5 class="modal-title"><i class="bi bi-pencil"></i> 编辑物料</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -205,6 +209,7 @@
                             <small class="text-muted">({{ (d.file_size / 1024)|round(1) }} KB) {{ d.uploaded_at[:10] }}</small>
                         </div>
                         <form method="POST" action="{{ url_for('docs.delete_document', doc_id=d.id) }}" onsubmit="return confirm('确认删除?')" class="m-0">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
                         </form>
                     </div>
@@ -215,6 +220,7 @@
                 {% endif %}
 
                 <form method="POST" action="{{ url_for('docs.upload_document', material_id=material.id) }}" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="input-group input-group-sm">
                         <input type="file" class="form-control" name="file" required>
                         <input type="text" class="form-control" name="description" placeholder="描述(选填)" style="max-width:120px">
@@ -309,10 +315,12 @@
                                     <div class="btn-group btn-group-sm">
                                         {% if not a.is_preferred %}
                                         <form method="POST" action="{{ url_for('materials.avl_preferred', material_id=material.id, avl_id=a.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <button type="submit" class="btn btn-outline-warning" title="设为优选"><i class="bi bi-star"></i> 优选</button>
                                         </form>
                                         {% endif %}
                                         <form method="POST" action="{{ url_for('materials.avl_remove', material_id=material.id, avl_id=a.id) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <button type="submit" class="btn btn-outline-danger" title="移除"
                                                     data-confirm="确定从 AVL 移除该供应商？"><i class="bi bi-trash"></i></button>
                                         </form>
@@ -330,6 +338,7 @@
 
                 {% if is_admin %}
                 <form method="POST" action="{{ url_for('materials.avl_add', material_id=material.id) }}" class="row g-2 align-items-end">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="col-md-4">
                         <label class="form-label small mb-1">供应商</label>
                         <select class="form-select form-select-sm" name="supplier_id" required>

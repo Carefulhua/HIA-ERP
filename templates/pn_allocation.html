@@ -30,11 +30,13 @@
                         <div class="d-flex gap-1">
                             <form method="POST" action="{{ url_for('materials.approve_material', material_id=a.id) }}" class="d-inline"
                                   onsubmit="var c=this.querySelector('input[name=review_comment]');c.value=(c.value||prompt('审批备注（选填）',''))||'';">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="review_comment" value="">
                                 <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> 通过</button>
                             </form>
                             <form method="POST" action="{{ url_for('materials.reject_material', material_id=a.id) }}" class="d-inline"
                                   onsubmit="var c=this.querySelector('input[name=review_comment]');c.value=prompt('驳回原因（必填）','');return !!c.value;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="review_comment" value="">
                                 <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-x-lg"></i> 驳回</button>
                             </form>

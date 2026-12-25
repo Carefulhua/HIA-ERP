@@ -1,4 +1,5 @@
 import json
+import secrets
 import sqlite3
 import os
 from datetime import datetime
@@ -1813,15 +1814,17 @@ def delete_material_document(doc_id):
 
 
 def ensure_admin_seeded():
-    """首次启动无任何用户时创建预置管理员 admin/admin123"""
+    """首次启动无任何用户时创建管理员 admin 并打印随机初始密码"""
     conn = get_connection()
     count = conn.execute('SELECT COUNT(*) FROM users').fetchone()[0]
     if count == 0:
+        password = secrets.token_urlsafe(12)
         conn.execute(
             'INSERT INTO users (username, password_hash, role, is_active) VALUES (?, ?, ?, 1)',
-            ('admin', generate_password_hash('admin123'), 'admin')
+            ('admin', generate_password_hash(password), 'admin')
         )
         conn.commit()
+        print(f'[material-manager] 已创建管理员账号 admin，初始密码：{password}（请登录后修改）')
     conn.close()
 
 

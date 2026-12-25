@@ -118,12 +118,14 @@
         <div class="card">
             <div class="card-body d-flex gap-2">
                 <form method="POST" action="{{ url_for('changes.execute_eco', eco_id=eco.id) }}" class="flex-grow-1">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-success w-100" type="submit"
                             data-confirm="确定执行？变更将立即应用到项目 BOM。">
                         <i class="bi bi-play-fill"></i> 执行变更
                     </button>
                 </form>
                 <form method="POST" action="{{ url_for('changes.cancel_eco', eco_id=eco.id) }}" class="flex-grow-1">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-outline-secondary w-100" type="submit"
                             data-confirm="确定作废？将不应用任何变更。">
                         <i class="bi bi-slash-circle"></i> 作废

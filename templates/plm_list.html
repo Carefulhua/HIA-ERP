@@ -7,6 +7,7 @@
     <div class="d-flex align-items-center gap-2">
         <span class="badge bg-secondary fs-6">{{ total }} 条</span>
         <form method="POST" action="{{ url_for('plm.import_old_db') }}" onsubmit="return confirm('确认导入 01_Database 老物料库？将更新物料主档，名称以老库为准。')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-sm btn-outline-primary"><i class="bi bi-download"></i> 导入老物料库</button>
         </form>
     </div>

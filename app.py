@@ -1,4 +1,5 @@
 from flask import Flask, redirect, url_for, render_template, session
+from flask_wtf.csrf import CSRFProtect
 from config import Config, load_secret_key
 import os
 
@@ -10,6 +11,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         app.config.update(test_config)
     if not app.config.get('SECRET_KEY'):
         app.config['SECRET_KEY'] = load_secret_key(app.config.get('SECRET_KEY_FILE'))
+
+    CSRFProtect(app)
 
     # Keep model layer pointed at the active database
     Config.DB_PATH = app.config['DB_PATH']

@@ -40,6 +40,7 @@
             <div class="card-header">状态管理</div>
             <div class="card-body">
                 <form method="POST" action="{{ url_for('po.update_po_status', id=po.id) }}" class="mb-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="input-group">
                         <select class="form-select" name="status">
                             {% for s in statuses %}
@@ -80,6 +81,7 @@
                 {% set ns.show_receive = true %}
                 {% endif %}
                 <form method="POST" action="{{ url_for('po.receive_items', id=po.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 {% for item in items %}
                 <tr>
                     <td><code>{{ item.part_number }}</code></td>
