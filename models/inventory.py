@@ -41,10 +41,10 @@ def get_warehouses() -> list[dict[str, Any]]:
 
 
 def get_lots(part_id: int | None = None, warehouse_id: int | None = None,
-             include_zero: bool = True) -> list[dict[str, Any]]:
+             include_zero: bool = False) -> list[dict[str, Any]]:
     """查询库存批次（join 主档/仓库/供应商，按批次 id 升序）。
 
-    默认包含已耗尽（qty=0）批次，传 include_zero=False 仅返回有库存批次。
+    默认仅返回有库存批次；传 include_zero=True 连同已耗尽（qty=0）批次一起返回。
     """
     sql = '''
         SELECT sl.*, p.part_number, p.internal_pn, p.description,

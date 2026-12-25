@@ -49,8 +49,12 @@ def test_stock_move_fifo_uses_oldest_lots_and_explicit_order(app, make_part):
         alloc2 = models.stock_move_fifo(conn, part_id=part_id, warehouse_id=wh, qty=5,
                                         move_type='库存调整', lot_ids=[lot2])
         assert alloc2 == [(lot2, 5.0)]
-    assert models.get_lots(part_id=part_id)[0]['qty'] == 0
-    assert models.get_lots(part_id=part_id)[1]['qty'] == 35
+    exhausted = models.get_lots(part_id=part_id, include_zero=True)
+    assert exhausted[0]['qty'] == 0
+    assert exhausted[1]['qty'] == 35
+    default_lots = models.get_lots(part_id=part_id)
+    assert len(default_lots) == 1 and default_lots[0]['id'] == lot2
+    assert default_lots[0]['qty'] == 35
     assert models.get_material(part_id)['stock_qty'] == 35
 
 
