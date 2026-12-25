@@ -1,141 +1,138 @@
 {% extends "base.html" %}
-{% block title %}库存变动记录 - 物料管理系统{% endblock %}
+{% block title %}物料库存 - {{ material.part_number }} - 物料管理系统{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4>
         <i class="bi bi-clock-history"></i>
-        {% if material %}
-        库存变动 - {{ material.part_number }}
-        {% else %}
-        库存变动记录
-        {% endif %}
+        物料库存 - {{ material.part_number }}
     </h4>
-    <div>
-        {% if material %}
-        <a href="{{ url_for('materials.material_detail', material_id=material.id) }}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> 返回物料
-        </a>
-        {% endif %}
-    </div>
+    <a href="{{ url_for('materials.material_detail', material_id=material.id) }}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> 返回物料
+    </a>
 </div>
 
-{% if material %}
-<div class="row">
-    <div class="col-md-8">
-        <div class="card mb-3">
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-md-4"><strong>料号:</strong> {{ material.part_number }}</div>
-                    <div class="col-md-4"><strong>描述:</strong> {{ material.description or '-' }}</div>
-                    <div class="col-md-4"><strong>当前库存:</strong>
-                        <span class="badge bg-{{ 'success' if (material.stock_qty or 0) > 0 else 'danger' }} fs-6">
-                            {{ material.stock_qty or 0 }}
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Stock Adjustment Form -->
-        <div class="card mb-3">
-            <div class="card-header">库存调整</div>
-            <div class="card-body">
-                <form method="POST" action="{{ url_for('inventory.adjust_stock', material_id=material.id) }}" class="row g-2">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <div class="col-md-3">
-                        <select class="form-select" name="log_type">
-                            {% for t in log_types %}
-                            <option value="{{ t }}">{{ t }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <input type="number" class="form-control" name="change_qty" placeholder="数量（正=入库）" required>
-                    </div>
-                    <div class="col-md-4">
-                        <input type="text" class="form-control" name="reference" placeholder="参考（PO号等）">
-                    </div>
-                    <div class="col-md-2">
-                        <button type="submit" class="btn btn-primary w-100" data-confirm="确认调整库存？">确认</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-{% endif %}
-
-<!-- Filter bar (global view) -->
-{% if not material %}
 <div class="card mb-3">
     <div class="card-body">
-        <form class="row g-2" method="GET">
-            <div class="col-auto">
-                <select class="form-select" name="project_id">
-                    <option value="">全部项目</option>
-                    {% for p in projects %}
-                    <option value="{{ p.id }}" {{ 'selected' if current_project == p.id }}>{{ p.name }}</option>
+        <div class="row">
+            <div class="col-md-3"><strong>料号:</strong> {{ material.part_number }}</div>
+            <div class="col-md-5"><strong>描述:</strong> {{ material.description or '-' }}</div>
+            <div class="col-md-4"><strong>当前库存:</strong>
+                <span class="badge bg-{{ 'success' if (material.stock_qty or 0) > 0 else 'danger' }} fs-6">
+                    {{ material.stock_qty or 0 }}
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">库存调整</div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('inventory.adjust_stock') }}" class="row g-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="part_id" value="{{ material.id }}">
+            <div class="col-md-2">
+                <label class="form-label">仓库</label>
+                <select class="form-select" name="warehouse_id" required>
+                    {% for w in warehouses %}
+                    <option value="{{ w.id }}">{{ w.name }}（{{ w.code }}）</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-auto">
-                <select class="form-select" name="type">
-                    <option value="">全部类型</option>
-                    {% for t in log_types %}
-                    <option value="{{ t }}" {{ 'selected' if current_type == t }}>{{ t }}</option>
-                    {% endfor %}
+            <div class="col-md-1">
+                <label class="form-label">方向</label>
+                <select class="form-select" name="direction">
+                    <option value="in">入库</option>
+                    <option value="out">出库</option>
                 </select>
             </div>
-            <div class="col-auto">
-                <button type="submit" class="btn btn-primary"><i class="bi bi-funnel"></i> 筛选</button>
-                <a href="{{ url_for('inventory.inventory_log') }}" class="btn btn-outline-secondary">重置</a>
+            <div class="col-md-1">
+                <label class="form-label">数量</label>
+                <input type="number" class="form-control" name="qty" step="any" min="0" required>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">批次ID（出库可选）</label>
+                <input type="number" class="form-control" name="lot_id" min="1" placeholder="留空按先进先出">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">备注</label>
+                <input type="text" class="form-control" name="notes" placeholder="批次号/调整原因">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary w-100" data-confirm="确认调整库存？">提交调整</button>
             </div>
         </form>
     </div>
 </div>
-{% endif %}
 
-<div class="card">
+<div class="card mb-3">
+    <div class="card-header">库存批次</div>
     <div class="table-responsive">
         <table class="table table-hover mb-0">
             <thead>
                 <tr>
-                    {% if not material %}<th>物料</th><th>项目</th>{% endif %}
-                    <th>时间</th>
-                    <th>变动</th>
-                    <th>调整前</th>
-                    <th>调整后</th>
-                    <th>类型</th>
-                    <th>参考</th>
+                    <th>仓库</th>
+                    <th>批次号</th>
+                    <th>数量</th>
+                    <th>来源类型</th>
+                    <th>来源单据</th>
+                    <th>收货时间</th>
                 </tr>
             </thead>
             <tbody>
-                {% for log in logs %}
+                {% for lot in lots %}
                 <tr>
-                    {% if not material %}
-                    <td><code>{{ log.part_number }}</code></td>
-                    <td>{{ log.project_name or '-' }}</td>
-                    {% endif %}
-                    <td><small class="text-muted">{{ log.created_at[:16] if log.created_at else '-' }}</small></td>
-                    <td>
-                        {% if log.change_qty > 0 %}
-                        <span class="text-success">+{{ log.change_qty }}</span>
-                        {% elif log.change_qty < 0 %}
-                        <span class="text-danger">{{ log.change_qty }}</span>
-                        {% else %}
-                        {{ log.change_qty }}
-                        {% endif %}
+                    <td>{{ lot.warehouse_name }}</td>
+                    <td>{{ lot.lot_no or '-' }}</td>
+                    <td>{{ lot.qty }}</td>
+                    <td><span class="badge bg-secondary">{{ lot.source_type or '-' }}</span></td>
+                    <td>{{ lot.source_id if lot.source_id else '-' }}</td>
+                    <td><small class="text-muted">{{ (lot.received_at or '')[:16] or '-' }}</small></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">
+                        <i class="bi bi-inbox fs-3"></i>
+                        <p class="mt-2">暂无库存批次</p>
                     </td>
-                    <td>{{ log.balance_before }}</td>
-                    <td>{{ log.balance_after }}</td>
-                    <td><span class="badge bg-secondary">{{ log.type }}</span></td>
-                    <td><small class="text-muted">{{ log.reference or '-' }}</small></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">库存流水 <span class="text-muted small">共 {{ total_moves }} 条</span></div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>时间</th>
+                    <th>类型</th>
+                    <th>数量</th>
+                    <th>从仓库</th>
+                    <th>到仓库</th>
+                    <th>批次</th>
+                    <th>备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in moves %}
+                <tr>
+                    <td><small class="text-muted">{{ (m.created_at or '')[:16] or '-' }}</small></td>
+                    <td><span class="badge bg-info text-dark">{{ m.move_type }}</span></td>
+                    <td>{{ m.qty }}</td>
+                    <td>{{ m.from_warehouse_name or '-' }}</td>
+                    <td>{{ m.to_warehouse_name or '-' }}</td>
+                    <td>{{ m.lot_no or '-' }}</td>
+                    <td><small class="text-muted">{{ m.notes or '-' }}</small></td>
                 </tr>
                 {% else %}
                 <tr>
                     <td colspan="7" class="text-center text-muted py-4">
                         <i class="bi bi-inbox fs-3"></i>
-                        <p class="mt-2">暂无库存变动记录</p>
+                        <p class="mt-2">暂无库存流水</p>
                     </td>
                 </tr>
                 {% endfor %}
@@ -149,7 +146,7 @@
     <ul class="pagination justify-content-center">
         {% for p in range(1, total_pages + 1) %}
         <li class="page-item {{ 'active' if p == page }}">
-            <a class="page-link" href="?page={{ p }}{{ '&project_id=' + current_project|string if current_project }}{{ '&type=' + current_type if current_type }}">{{ p }}</a>
+            <a class="page-link" href="?page={{ p }}">{{ p }}</a>
         </li>
         {% endfor %}
     </ul>

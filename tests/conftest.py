@@ -33,3 +33,17 @@ def make_supplier(app):
     def _make(name='Supplier A'):
         return models.create_supplier(name)
     return _make
+
+
+@pytest.fixture
+def make_user(app):
+    def _make(username='tester', password='pass123', role='user'):
+        return models.create_user(username, password, role)
+    return _make
+
+
+@pytest.fixture
+def login(client):
+    def _login(username='tester', password='pass123'):
+        return client.post('/login', data={'username': username, 'password': password})
+    return _login
