@@ -6,10 +6,13 @@ from typing import Any
 
 from .audit import log_audit
 from .db import get_connection, transaction
+from .inventory import get_or_create_main_warehouse, stock_in
 from .sequence import next_document_number
 
 PO_STATUSES = ['待审批', '已下单', '部分到货', '已完成', '已取消']
 _CANCELLABLE_STATUSES = ('待审批', '已下单', '部分到货')
+_RECEIVABLE_STATUSES = ('已下单', '部分到货')
+_QTY_EPSILON = 1e-9
 
 __all__ = [
     'PO_STATUSES',
@@ -17,6 +20,7 @@ __all__ = [
     'create_po',
     'approve_po',
     'cancel_po',
+    'receive_po',
     'get_pos',
     'get_po',
     'get_po_items',
@@ -221,6 +225,92 @@ def cancel_po(po_id: int, user_id: int) -> None:
         log_audit(conn, user_id, 'purchase_order', po_id, 'cancel', {
             'from_status': po['status'], 'to_status': '已取消',
         })
+
+
+def receive_po(po_id: int, receipts: dict[int, float], user_id: int) -> dict[str, Any]:
+    """采购批次收货（整体事务）：校验后按行入库、更新已收数量与单据状态并写审计。"""
+    with transaction() as conn:
+        po = conn.execute(
+            'SELECT * FROM purchase_order WHERE id = ?', (po_id,)
+        ).fetchone()
+        if not po:
+            raise ValueError('采购单不存在')
+        if po['status'] not in _RECEIVABLE_STATUSES:
+            raise ValueError(f'当前状态「{po["status"]}」不可收货')
+
+        if not isinstance(receipts, dict):
+            raise ValueError('收货数量格式错误')
+        parsed: dict[int, float] = {}
+        for raw_item_id, raw_amt in receipts.items():
+            try:
+                item_id = int(raw_item_id)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f'采购单明细不存在：{raw_item_id}') from exc
+            try:
+                amt = _parse_number(raw_amt)
+            except ValueError as exc:
+                raise ValueError('收货数量格式错误') from exc
+            if amt > 0:
+                parsed[item_id] = parsed.get(item_id, 0.0) + amt
+        if not parsed:
+            raise ValueError('请填写收货数量')
+
+        item_rows = conn.execute(
+            'SELECT * FROM purchase_order_item WHERE po_id = ? ORDER BY id', (po_id,)
+        ).fetchall()
+        items_by_id = {int(row['id']): dict(row) for row in item_rows}
+
+        for item_id, amt in parsed.items():
+            item = items_by_id.get(item_id)
+            if item is None:
+                raise ValueError(f'采购单明细 {item_id} 不属于该采购单')
+            if item['material_id'] is None:
+                raise ValueError(f'采购单明细 {item_id} 未关联物料，无法收货')
+            if float(item['received_qty']) + amt > float(item['quantity']) + _QTY_EPSILON:
+                raise ValueError(f'采购单明细 {item_id} 收货数量超过采购数量')
+
+        main_wh = get_or_create_main_warehouse(conn)
+        timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
+        for item_id, amt in parsed.items():
+            item = items_by_id[item_id]
+            stock_in(
+                conn,
+                part_id=item['material_id'],
+                warehouse_id=main_wh,
+                qty=amt,
+                move_type='采购入库',
+                lot_no=f'{po["order_number"]}-{item["id"]}-{timestamp}',
+                supplier_id=po['supplier_id'],
+                source_type='purchase',
+                source_id=po_id,
+                ref_type='purchase_order',
+                ref_id=po_id,
+                operator_id=user_id,
+                notes=po['order_number'],
+            )
+            conn.execute(
+                'UPDATE purchase_order_item SET received_qty = received_qty + ? WHERE id = ?',
+                (amt, item_id),
+            )
+
+        updated_rows = conn.execute(
+            'SELECT quantity, received_qty FROM purchase_order_item WHERE po_id = ?',
+            (po_id,),
+        ).fetchall()
+        all_received = all(
+            float(row['received_qty']) >= float(row['quantity']) - _QTY_EPSILON
+            for row in updated_rows
+        )
+        new_status = '已完成' if all_received else '部分到货'
+        conn.execute(
+            'UPDATE purchase_order SET status = ?, updated_at = ? WHERE id = ?',
+            (new_status, datetime.now().isoformat(), po_id),
+        )
+        log_audit(conn, user_id, 'purchase_order', po_id, 'receive', {
+            'receipts': {str(item_id): amt for item_id, amt in parsed.items()},
+            'status': new_status,
+        })
+        return {'status': new_status, 'received': parsed}
 
 
 def get_pos(project_id=None, supplier_id=None, status=None, page=1,

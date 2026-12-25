@@ -1096,7 +1096,7 @@ def create_material(project_id, fields):
                 :symbol_name, :footprint, :symbol_lib, :footprint_lib,
                 :project_name, 'manual', 1, :approval_status, :created_by)
     ''', {
-        'internal_pn': data.get('internal_pn', ''),
+        'internal_pn': data.get('internal_pn') or None,
         'part_number': data.get('part_number', ''),
         'description': data.get('description', ''),
         'category': data.get('category', ''),
