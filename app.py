@@ -45,6 +45,9 @@ def create_app(test_config: dict | None = None) -> Flask:
     from routes.outsourcing import outsourcing_bp
     app.register_blueprint(outsourcing_bp)
 
+    from routes.shipments import shipments_bp
+    app.register_blueprint(shipments_bp)
+
     from routes.dashboard import dashboard_bp
     app.register_blueprint(dashboard_bp)
 

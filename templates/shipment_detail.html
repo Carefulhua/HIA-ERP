@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}发货单详情 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-truck"></i> 发货单 {{ shipment.shipment_no }}</h4>
+        <small class="text-muted">发货批次与出库明细</small>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('orders.order_detail', order_id=shipment.sales_order_id) }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-receipt"></i> 查看订单
+        </a>
+        <a href="{{ url_for('shipments.list_shipments') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> 返回列表
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-3">
+                <div class="text-muted small">发货单号</div>
+                <div><strong>{{ shipment.shipment_no }}</strong></div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">销售订单</div>
+                <div><a href="{{ url_for('orders.order_detail', order_id=shipment.sales_order_id) }}">{{ shipment.order_no or shipment.sales_order_id }}</a></div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">客户</div>
+                <div>{{ shipment.customer_name or '-' }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">状态</div>
+                <div><span class="badge {{ 'bg-success' if shipment.status == '已发货' else 'bg-warning text-dark' }}">{{ shipment.status }}</span></div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">发货日期</div>
+                <div>{{ shipment.ship_date or '-' }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">创建时间</div>
+                <div>{{ shipment.created_at or '-' }}</div>
+            </div>
+            <div class="col-md-6">
+                <div class="text-muted small">备注</div>
+                <div>{{ shipment.notes or '-' }}</div>
+            </div>
+        </div>
+    </div>
+    {% if shipment.status == '待发货' %}
+    <div class="card-footer">
+        <form method="POST" action="{{ url_for('shipments.shipment_detail', shipment_id=shipment.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-success btn-sm"
+                    data-confirm="确认发货将从主仓扣减库存，确定继续？">
+                <i class="bi bi-check-lg"></i> 确认发货
+            </button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>发货明细</span>
+        <span class="badge bg-secondary">{{ lines|length }}</span>
+    </div>
+    {% if lines %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>产品</th>
+                    <th>批次</th>
+                    <th>数量</th>
+                    <th>订单数量</th>
+                    <th>订单行已发数量</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in lines %}
+                <tr>
+                    <td>
+                        <div><strong>{{ line.part_number }}</strong></div>
+                        <small class="text-muted">{{ line.internal_pn or '-' }} / {{ line.description or '' }}</small>
+                    </td>
+                    <td>{{ line.lot_no or '-' }}</td>
+                    <td>{{ line.qty }}</td>
+                    <td>{{ line.order_line_qty }}</td>
+                    <td>{{ line.shipped_qty or 0 }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center text-muted py-4">暂无发货明细</div>
+    {% endif %}
+</div>
+{% endblock %}

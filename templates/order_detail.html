@@ -85,6 +85,48 @@
 
 <div class="card mb-3">
     <div class="card-header d-flex justify-content-between align-items-center">
+        <span>发货单</span>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge bg-secondary">{{ shipments|length }}</span>
+            {% if order.status in ('已确认', '生产中', '部分发货') %}
+            <a href="{{ url_for('shipments.new_shipment', order_id=order.id) }}" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-plus-lg"></i> 新建发货单
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% if shipments %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>发货单号</th>
+                    <th>状态</th>
+                    <th>发货日期</th>
+                    <th>创建时间</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sh in shipments %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('shipments.shipment_detail', shipment_id=sh.id) }}"><strong>{{ sh.shipment_no }}</strong></a>
+                    </td>
+                    <td><span class="badge {{ 'bg-success' if sh.status == '已发货' else 'bg-warning text-dark' }}">{{ sh.status }}</span></td>
+                    <td>{{ sh.ship_date or '-' }}</td>
+                    <td>{{ sh.created_at or '-' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center text-muted py-4">暂无发货单</div>
+    {% endif %}
+</div>
+
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
         <span>订单明细</span>
         <span class="badge bg-secondary">{{ lines|length }}</span>
     </div>

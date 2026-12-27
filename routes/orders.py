@@ -150,6 +150,7 @@ def order_detail(order_id):
         lines=view['lines'],
         demands=view['demands'],
         shortages=models.get_shortages(order_id=order['id']),
+        shipments=models.get_shipments(sales_order_id=order['id']),
     )
 
 

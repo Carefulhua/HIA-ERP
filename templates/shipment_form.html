@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}新建发货单 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-truck"></i> 新建发货单</h4>
+    <a href="{{ url_for('shipments.list_shipments') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-center" method="GET" action="{{ url_for('shipments.new_shipment') }}">
+            <div class="col-md-6">
+                <label class="form-label">选择销售订单</label>
+                <select class="form-select" name="order_id">
+                    <option value="">请选择可发货订单</option>
+                    {% for o in orders %}
+                    <option value="{{ o.id }}" {{ 'selected' if order_id == o.id }}>{{ o.order_no }} - {{ o.customer_name or '' }}（{{ o.status }}）</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto align-self-end">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> 加载订单</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if selected_order %}
+<div class="card mb-3">
+    <div class="card-header">
+        <strong>{{ selected_order.order.order_no }}</strong>
+        <span class="text-muted ms-2">{{ selected_order.order.customer_name or '-' }} / 状态：{{ selected_order.order.status }}</span>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('shipments.new_shipment') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="sales_order_id" value="{{ selected_order.order.id }}">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>产品</th>
+                            <th>订单数量</th>
+                            <th>已发数量</th>
+                            <th>未发数量</th>
+                            <th>本次发货数量</th>
+                            <th>批次</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for line in selected_order.lines %}
+                        <tr>
+                            <td>
+                                <div><strong>{{ line.part_number }}</strong></div>
+                                <small class="text-muted">{{ line.internal_pn or '-' }} / {{ line.description or '' }}</small>
+                            </td>
+                            <td>{{ line.qty }}</td>
+                            <td>{{ line.shipped_qty or 0 }}</td>
+                            <td>{{ line.qty - (line.shipped_qty or 0) }}</td>
+                            <td>
+                                <input type="number" class="form-control form-control-sm"
+                                       name="line_qty_{{ line.id }}" step="any" min="0" value="">
+                            </td>
+                            <td>
+                                <select class="form-select form-select-sm" name="line_lot_{{ line.id }}">
+                                    <option value="">自动先进先出</option>
+                                    {% for lot in lot_options.get(line.id, []) %}
+                                    <option value="{{ lot.id }}">{{ lot.lot_no }}（可用 {{ lot.qty }}）</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">备注</label>
+                <textarea class="form-control" name="notes" rows="2"></textarea>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> 创建发货单</button>
+                <a href="{{ url_for('shipments.list_shipments') }}" class="btn btn-outline-secondary">返回列表</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="card-body text-center text-muted py-4">请选择订单以加载未发数量与可用批次</div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}发货单 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-truck"></i> 发货单</h4>
+        <small class="text-muted">成品发货出库与订单履约</small>
+    </div>
+    <a href="{{ url_for('shipments.new_shipment') }}" class="btn btn-success btn-sm">
+        <i class="bi bi-plus-lg"></i> 新建发货单
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-center" method="GET" action="{{ url_for('shipments.list_shipments') }}">
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="status">
+                    <option value="">全部状态</option>
+                    {% for s in statuses %}
+                    <option value="{{ s }}" {{ 'selected' if current_status == s }}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="customer_id">
+                    <option value="">全部客户</option>
+                    {% for c in customers %}
+                    <option value="{{ c.id }}" {{ 'selected' if customer_id == c.id }}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="sales_order_id">
+                    <option value="">全部订单</option>
+                    {% for o in orders %}
+                    <option value="{{ o.id }}" {{ 'selected' if sales_order_id == o.id }}>{{ o.order_no }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto flex-grow-1">
+                <input type="text" class="form-control form-control-sm" name="search"
+                       placeholder="搜索发货单号/订单号/客户名称..." value="{{ search }}">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> 筛选</button>
+                <a href="{{ url_for('shipments.list_shipments') }}" class="btn btn-sm btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>发货单列表</span>
+        <span class="badge bg-secondary">{{ shipments|length }}</span>
+    </div>
+    {% if shipments %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>发货单号</th>
+                    <th>订单号</th>
+                    <th>客户</th>
+                    <th>状态</th>
+                    <th>发货日期</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sh in shipments %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('shipments.shipment_detail', shipment_id=sh.id) }}"><strong>{{ sh.shipment_no }}</strong></a>
+                    </td>
+                    <td>
+                        <a href="{{ url_for('orders.order_detail', order_id=sh.sales_order_id) }}">{{ sh.order_no or sh.sales_order_id }}</a>
+                    </td>
+                    <td>{{ sh.customer_name or '-' }}</td>
+                    <td><span class="badge {{ 'bg-success' if sh.status == '已发货' else 'bg-warning text-dark' }}">{{ sh.status }}</span></td>
+                    <td>{{ sh.ship_date or '-' }}</td>
+                    <td>{{ sh.created_at or '-' }}</td>
+                    <td>
+                        <a href="{{ url_for('shipments.shipment_detail', shipment_id=sh.id) }}" class="btn btn-sm btn-outline-primary">查看</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center text-muted py-4">暂无发货单</div>
+    {% endif %}
+</div>
+{% endblock %}
