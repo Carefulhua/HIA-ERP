@@ -48,6 +48,9 @@ def create_app(test_config: dict | None = None) -> Flask:
     from routes.shipments import shipments_bp
     app.register_blueprint(shipments_bp)
 
+    from routes.statements import statements_bp
+    app.register_blueprint(statements_bp)
+
     from routes.dashboard import dashboard_bp
     app.register_blueprint(dashboard_bp)
 

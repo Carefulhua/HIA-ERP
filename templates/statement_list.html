@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}对账单 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-file-earmark-spreadsheet"></i> 对账单</h4>
+        <small class="text-muted">按客户与月份汇总已发货订单行</small>
+    </div>
+    <a href="{{ url_for('statements.generate_statement_route') }}" class="btn btn-success btn-sm">
+        <i class="bi bi-plus-lg"></i> 生成对账单
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form class="row g-2 align-items-center" method="GET" action="{{ url_for('statements.list_statements') }}">
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="customer_id">
+                    <option value="">全部客户</option>
+                    {% for c in customers %}
+                    <option value="{{ c.id }}" {{ 'selected' if customer_id == c.id }}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <input type="month" class="form-control form-control-sm" name="period" value="{{ period }}" placeholder="YYYY-MM">
+            </div>
+            <div class="col-auto">
+                <select class="form-select form-select-sm" name="status">
+                    <option value="">全部状态</option>
+                    {% for s in statuses %}
+                    <option value="{{ s }}" {{ 'selected' if status == s }}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i> 筛选</button>
+                <a href="{{ url_for('statements.list_statements') }}" class="btn btn-sm btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>对账单列表</span>
+        <span class="badge bg-secondary">{{ statements|length }}</span>
+    </div>
+    {% if statements %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>对账单号</th>
+                    <th>客户</th>
+                    <th>期间</th>
+                    <th>数量</th>
+                    <th>金额</th>
+                    <th>状态</th>
+                    <th>生成时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for st in statements %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('statements.statement_detail', statement_id=st.id) }}"><strong>{{ st.statement_no }}</strong></a>
+                    </td>
+                    <td>{{ st.customer_name or '-' }}</td>
+                    <td>{{ st.period }}</td>
+                    <td>{{ st.qty }}</td>
+                    <td>¥{{ '%.2f'|format(st.amount or 0) }}</td>
+                    <td><span class="badge {{ 'bg-success' if st.status == '已确认' else 'bg-warning text-dark' }}">{{ st.status }}</span></td>
+                    <td>{{ st.created_at or '-' }}</td>
+                    <td>
+                        <a href="{{ url_for('statements.statement_detail', statement_id=st.id) }}" class="btn btn-sm btn-outline-primary">查看</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center text-muted py-4">暂无对账单</div>
+    {% endif %}
+</div>
+{% endblock %}

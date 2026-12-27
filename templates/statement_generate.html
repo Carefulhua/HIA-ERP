@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}生成对账单 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-file-earmark-spreadsheet"></i> 生成对账单</h4>
+    <a href="{{ url_for('statements.list_statements') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> 返回列表
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('statements.generate_statement_route') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label">客户 <span class="text-danger">*</span></label>
+                        <select class="form-select" name="customer_id" required>
+                            <option value="">请选择客户</option>
+                            {% for c in customers %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">月份 <span class="text-danger">*</span></label>
+                        <input type="month" class="form-control" name="period" value="{{ period }}"
+                               placeholder="YYYY-MM" required>
+                        <div class="form-text">按所选月份汇总该客户已发货的订单行明细</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" name="notes" rows="3"></textarea>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> 生成对账单</button>
+                        <a href="{{ url_for('statements.list_statements') }}" class="btn btn-outline-secondary">返回列表</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}对账单详情 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4><i class="bi bi-file-earmark-spreadsheet"></i> 对账单 {{ statement.statement_no }}</h4>
+        <small class="text-muted">客户期间发货对账快照</small>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('statements.export_statement', statement_id=statement.id) }}" class="btn btn-outline-success btn-sm">
+            <i class="bi bi-download"></i> 导出 Excel
+        </a>
+        <a href="{{ url_for('statements.list_statements') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> 返回列表
+        </a>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-3">
+                <div class="text-muted small">对账单号</div>
+                <div><strong>{{ statement.statement_no }}</strong></div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">客户</div>
+                <div>{{ statement.customer_name or '-' }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">期间</div>
+                <div>{{ statement.period }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">状态</div>
+                <div><span class="badge {{ 'bg-success' if statement.status == '已确认' else 'bg-warning text-dark' }}">{{ statement.status }}</span></div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">数量合计</div>
+                <div>{{ statement.qty }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">金额合计</div>
+                <div>¥{{ '%.2f'|format(statement.amount or 0) }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">确认时间</div>
+                <div>{{ statement.confirmed_at or '-' }}</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">备注</div>
+                <div>{{ statement.notes or '-' }}</div>
+            </div>
+        </div>
+    </div>
+    {% if current_user and current_user.role == 'admin' and statement.status == '待确认' %}
+    <div class="card-footer">
+        <form method="POST" action="{{ url_for('statements.confirm_statement_route', statement_id=statement.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-success btn-sm"
+                    data-confirm="确认后对账单将锁定且不可修改，确定继续？">
+                <i class="bi bi-lock"></i> 确认对账单
+            </button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>对账明细</span>
+        <span class="badge bg-secondary">{{ lines|length }}</span>
+    </div>
+    {% if lines %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>订单号</th>
+                    <th>订单行</th>
+                    <th>产品</th>
+                    <th>数量</th>
+                    <th>单价</th>
+                    <th>金额</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in lines %}
+                <tr>
+                    <td>{{ line.order_no }}</td>
+                    <td>{{ line.order_line_id }}</td>
+                    <td>
+                        <div><strong>{{ line.part_number or '-' }}</strong></div>
+                        <small class="text-muted">{{ line.internal_pn or '-' }} / {{ line.description or '' }}</small>
+                    </td>
+                    <td>{{ line.qty }}</td>
+                    <td>¥{{ '%.2f'|format(line.unit_price or 0) }}</td>
+                    <td>¥{{ '%.2f'|format(line.amount or 0) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="fw-bold">
+                    <td colspan="3">小计</td>
+                    <td>{{ statement.qty }}</td>
+                    <td></td>
+                    <td>¥{{ '%.2f'|format(statement.amount or 0) }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center text-muted py-4">暂无对账明细</div>
+    {% endif %}
+</div>
+{% endblock %}
