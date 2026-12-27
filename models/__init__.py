@@ -31,3 +31,4 @@ from .outsourcing import *
 from .shipments import *
 from .statements import *
 from .trace import *
+from .reports import *
