@@ -85,6 +85,62 @@
 
 <div class="card mb-3">
     <div class="card-header d-flex justify-content-between align-items-center">
+        <span>委外单</span>
+        <div class="d-flex gap-2 align-items-center">
+            <span class="badge bg-secondary">{{ outsourcings|length }}</span>
+            {% if order.status in ('已确认', '生产中', '部分发货') %}
+            <a href="{{ url_for('outsourcing.new_outsourcing', sales_order_id=order.id) }}" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-plus-lg"></i> 新建委外单
+            </a>
+            {% endif %}
+        </div>
+    </div>
+    {% if outsourcings %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>委外单号</th>
+                    <th>加工厂</th>
+                    <th>产品</th>
+                    <th>委外数量</th>
+                    <th>状态</th>
+                    <th>交期</th>
+                    <th>创建时间</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for o in outsourcings %}
+                {% set badge_class = {
+                    '待发料': 'secondary',
+                    '已发料': 'primary',
+                    '部分完工': 'warning',
+                    '已完工': 'success',
+                    '已取消': 'danger',
+                } %}
+                <tr>
+                    <td><a href="{{ url_for('outsourcing.outsourcing_detail', out_id=o.id) }}"><code>{{ o.out_no }}</code></a></td>
+                    <td>{{ o.supplier_name or '-' }}</td>
+                    <td>
+                        <div><strong>{{ o.product_part_number or '-' }}</strong></div>
+                        <small class="text-muted">{{ o.product_internal_pn or '-' }}{% if o.product_description %} / {{ o.product_description }}{% endif %}</small>
+                    </td>
+                    <td>{{ o.qty }}</td>
+                    <td><span class="badge bg-{{ badge_class.get(o.status, 'secondary') }}">{{ o.status }}</span></td>
+                    <td>{{ o.due_date or '-' }}</td>
+                    <td><small class="text-muted">{{ o.created_at[:16] if o.created_at else '-' }}</small></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="card-body text-center text-muted py-4">暂无委外单</div>
+    {% endif %}
+</div>
+
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
         <span>发货单</span>
         <div class="d-flex gap-2 align-items-center">
             <span class="badge bg-secondary">{{ shipments|length }}</span>
