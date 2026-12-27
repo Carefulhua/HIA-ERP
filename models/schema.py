@@ -309,3 +309,71 @@ def init_phase4_schema(conn) -> None:
     conn.execute('CREATE INDEX IF NOT EXISTS idx_om_part ON outsourcing_material(part_id)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_or_out ON outsourcing_receipt(out_id)')
     conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (4)')
+
+
+def init_phase5_schema(conn) -> None:
+    """Create phase-5 shipment/statement tables and indexes, record version 5. Idempotent."""
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS shipment (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            shipment_no TEXT NOT NULL UNIQUE,
+            sales_order_id INTEGER NOT NULL,
+            customer_id INTEGER NOT NULL,
+            ship_date TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT '待发货',
+            notes TEXT DEFAULT '',
+            created_by INTEGER,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (sales_order_id) REFERENCES sales_order(id),
+            FOREIGN KEY (customer_id) REFERENCES customer(id)
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS shipment_line (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            shipment_id INTEGER NOT NULL,
+            order_line_id INTEGER NOT NULL,
+            qty REAL NOT NULL,
+            lot_id INTEGER NOT NULL,
+            FOREIGN KEY (shipment_id) REFERENCES shipment(id) ON DELETE CASCADE,
+            FOREIGN KEY (order_line_id) REFERENCES sales_order_line(id)
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS statement (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            statement_no TEXT NOT NULL UNIQUE,
+            customer_id INTEGER NOT NULL,
+            period TEXT NOT NULL,
+            qty REAL DEFAULT 0,
+            amount REAL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT '待确认',
+            notes TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            confirmed_at TIMESTAMP,
+            FOREIGN KEY (customer_id) REFERENCES customer(id)
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS statement_line (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            statement_id INTEGER NOT NULL,
+            order_line_id INTEGER NOT NULL,
+            order_no TEXT NOT NULL,
+            product_part_id INTEGER NOT NULL,
+            qty REAL NOT NULL,
+            unit_price REAL NOT NULL DEFAULT 0,
+            amount REAL NOT NULL DEFAULT 0,
+            FOREIGN KEY (statement_id) REFERENCES statement(id) ON DELETE CASCADE,
+            FOREIGN KEY (order_line_id) REFERENCES sales_order_line(id)
+        )
+    ''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_sh_sales_order ON shipment(sales_order_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_sh_customer ON shipment(customer_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_sh_status ON shipment(status)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_shl_shipment ON shipment_line(shipment_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_shl_order_line ON shipment_line(order_line_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_stmt_customer ON statement(customer_id)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_stmt_period ON statement(period)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_stmtl_statement ON statement_line(statement_id)')
+    conn.execute('INSERT OR IGNORE INTO schema_version (version) VALUES (5)')

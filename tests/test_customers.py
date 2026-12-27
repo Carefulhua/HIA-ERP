@@ -8,21 +8,23 @@ def test_phase2_schema_tables_version_and_idempotent_upgrade(app):
     for table in ('customer', 'sales_order', 'sales_order_line', 'demand', 'reservation'):
         assert table in tables
     assert 3 in {r[0] for r in conn.execute('SELECT version FROM schema_version')}
-    # 模拟从 Phase 1 库升级：删除 Phase 4/2 表与 version 3/4，再跑 init_db
-    for table in ('outsourcing_receipt', 'outsourcing_material', 'outsourcing_order',
+    # 模拟从 Phase 1 库升级：删除 Phase 5/4/2 表与 version 3/4/5，再跑 init_db
+    for table in ('statement_line', 'statement', 'shipment_line', 'shipment',
+                  'outsourcing_receipt', 'outsourcing_material', 'outsourcing_order',
                   'reservation', 'demand', 'sales_order_line', 'sales_order', 'customer'):
         conn.execute(f'DROP TABLE {table}')
-    conn.execute('DELETE FROM schema_version WHERE version IN (3, 4)')
+    conn.execute('DELETE FROM schema_version WHERE version IN (3, 4, 5)')
     conn.commit()
     conn.close()
     models.init_db()
     conn = models.get_connection()
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     for table in ('customer', 'sales_order', 'sales_order_line', 'demand', 'reservation',
-                  'outsourcing_order', 'outsourcing_material', 'outsourcing_receipt'):
+                  'outsourcing_order', 'outsourcing_material', 'outsourcing_receipt',
+                  'shipment', 'shipment_line', 'statement', 'statement_line'):
         assert table in tables
     versions = {r[0] for r in conn.execute('SELECT version FROM schema_version')}
-    assert 3 in versions and 4 in versions
+    assert 3 in versions and 4 in versions and 5 in versions
     conn.close()
     models.init_db()  # 幂等重复启动
 

@@ -211,6 +211,17 @@ def update_sales_order(order_id, customer_id, lines, customer_po_no='',
         status = order['status']
         if status not in ('草稿', '已确认'):
             raise ValueError(f'当前状态 {status} 不可修改，请取消后新建')
+        if status == '已确认':
+            has_shipment = conn.execute(
+                'SELECT 1 FROM shipment WHERE sales_order_id = ? LIMIT 1', (parsed_id,)
+            ).fetchone()
+            has_outsourcing = conn.execute(
+                "SELECT 1 FROM outsourcing_order "
+                "WHERE sales_order_id = ? AND status != '已取消' LIMIT 1",
+                (parsed_id,),
+            ).fetchone()
+            if has_shipment or has_outsourcing:
+                raise ValueError('订单已关联委外单或发货单，不可修改，请取消后新建')
 
         parsed_customer_id, resolved_lines = _validate_order_header_and_lines(
             conn, customer_id, lines
@@ -290,6 +301,10 @@ def cancel_sales_order(order_id, user_id=None) -> None:
         status = order['status']
         if status not in ('草稿', '已确认'):
             raise ValueError(f'当前状态 {status} 不可取消')
+        if status == '已确认' and conn.execute(
+            'SELECT 1 FROM shipment WHERE sales_order_id = ? LIMIT 1', (parsed_id,)
+        ).fetchone():
+            raise ValueError('订单已生成发货单，不可取消')
 
         released_reservations = 0
         if status == '已确认':

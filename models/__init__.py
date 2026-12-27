@@ -8,6 +8,7 @@ from .schema import (
     init_phase1_schema,
     init_phase2_schema,
     init_phase4_schema,
+    init_phase5_schema,
 )
 from .inventory import (
     get_lots,
@@ -27,3 +28,4 @@ from .demand import *
 from .orders import *
 from .planning import *
 from .outsourcing import *
+from .shipments import *

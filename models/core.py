@@ -9,6 +9,7 @@ import naming_rules
 from .db import get_connection
 from .schema import (
     init_phase0_schema, init_phase1_schema, init_phase2_schema, init_phase4_schema,
+    init_phase5_schema,
 )
 
 # Procurement status enum (seven states)
@@ -375,6 +376,7 @@ def init_db():
     init_phase1_schema(conn)
     init_phase2_schema(conn)
     init_phase4_schema(conn)
+    init_phase5_schema(conn)
     conn.commit()
     conn.close()
     ensure_admin_seeded()

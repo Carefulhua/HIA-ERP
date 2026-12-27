@@ -29,17 +29,20 @@ def test_outsourcing_schema_v4_tables_indexes_and_upgrade(app):
     receipt_cols = {r[1] for r in conn.execute('PRAGMA table_info(outsourcing_receipt)')}
     assert {'id', 'out_id', 'qty', 'lot_id', 'received_by', 'received_at', 'notes'} <= receipt_cols
     assert 4 in {r[0] for r in conn.execute('SELECT version FROM schema_version')}
-    # 模拟旧库升级：删除 Phase 4 表与 version 4 后重复 init_db
-    for table in ('outsourcing_receipt', 'outsourcing_material', 'outsourcing_order'):
+    # 模拟旧库升级：删除 Phase 5/4 表与 version 4/5 后重复 init_db
+    for table in ('statement_line', 'statement', 'shipment_line', 'shipment',
+                  'outsourcing_receipt', 'outsourcing_material', 'outsourcing_order'):
         conn.execute(f'DROP TABLE {table}')
-    conn.execute('DELETE FROM schema_version WHERE version = 4')
+    conn.execute('DELETE FROM schema_version WHERE version IN (4, 5)')
     conn.commit()
     conn.close()
     models.init_db()
     conn = models.get_connection()
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {'outsourcing_order', 'outsourcing_material', 'outsourcing_receipt'} <= tables
-    assert 4 in {r[0] for r in conn.execute('SELECT version FROM schema_version')}
+    assert {'shipment', 'shipment_line', 'statement', 'statement_line'} <= tables
+    versions = {r[0] for r in conn.execute('SELECT version FROM schema_version')}
+    assert 4 in versions and 5 in versions
     conn.close()
     models.init_db()  # 幂等
 
