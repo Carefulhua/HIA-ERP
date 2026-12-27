@@ -12,10 +12,12 @@ def index():
     """Dashboard page with stats and charts"""
     stats = models.get_dashboard_stats()
     projects = models.get_projects()
+    ops = models.get_operations_dashboard()
     return render_template(
         'dashboard.html',
         stats=stats,
         projects=projects,
+        ops=ops,
         procurement_status_list=models.PROCUREMENT_STATUS,
     )
 

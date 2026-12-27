@@ -42,6 +42,78 @@
     </div>
 </div>
 
+<!-- Operations Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card stat-card" style="border-left-color: #ffc107;">
+            <div class="card-body">
+                <div class="stat-value" style="color: #e65100;">{{ ops.pending_po_count }}</div>
+                <div class="stat-label">
+                    <a href="{{ url_for('po.list_pos', status='待审批') }}">待审批采购单</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card" style="border-left-color: #0d6efd;">
+            <div class="card-body">
+                <div class="stat-value text-primary">{{ ops.pending_kitting_order_count }}</div>
+                <div class="stat-label">
+                    <a href="{{ url_for('planning.planning') }}">待齐套订单</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card" style="border-left-color: #6f42c1;">
+            <div class="card-body">
+                <div class="stat-value" style="color: #6f42c1;">{{ ops.pending_outsourcing_count }}</div>
+                <div class="stat-label">
+                    <a href="{{ url_for('outsourcing.list_outsourcing', status='待发料') }}">待发委外</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card" style="border-left-color: #dc3545;">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="stat-label">缺料 TOP</div>
+                    <a class="small" href="{{ url_for('reports.index') }}">更多</a>
+                </div>
+                {% if ops.shortage_top %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-borderless mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>内部料号</th>
+                                <th>料号</th>
+                                <th>描述</th>
+                                <th>单位</th>
+                                <th>缺口数量</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in ops.shortage_top %}
+                            <tr>
+                                <td>{{ item.internal_pn or '-' }}</td>
+                                <td>{{ item.part_number or '-' }}</td>
+                                <td>{{ item.description or '-' }}</td>
+                                <td>{{ item.unit or '-' }}</td>
+                                <td>{{ item.gap_qty }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted mb-0">暂无缺料</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="row">
     <!-- Charts -->
     <div class="col-md-4">
