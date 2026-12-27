@@ -1,6 +1,7 @@
 """委外加工模型：建单展开叶子物料、查询与取消校验。"""
 
 import math
+from datetime import datetime
 from typing import Any
 
 from .audit import log_audit
@@ -357,7 +358,8 @@ def issue_outsourcing_materials(out_id, issues=None, user_id=None) -> dict[str, 
     with transaction() as conn:
         parsed_id = _parse_id(out_id, '委外订单不存在')
         order = conn.execute(
-            'SELECT id, out_no, supplier_id, status FROM outsourcing_order WHERE id = ?',
+            'SELECT id, out_no, supplier_id, status, sales_order_id, product_part_id '
+            'FROM outsourcing_order WHERE id = ?',
             (parsed_id,),
         ).fetchone()
         if not order:
@@ -405,14 +407,21 @@ def issue_outsourcing_materials(out_id, issues=None, user_id=None) -> dict[str, 
         sub_wh = get_or_create_subcontract_warehouse(conn, int(order['supplier_id']))
         out_no = order['out_no']
         issued: dict[int, float] = {}
+        issued_by_part: dict[int, float] = {}
+        issued_lots_by_part: dict[int, list[int]] = {}
         for material_id, amount in assignments.items():
             row = materials[material_id]
             part_id = int(row['part_id'])
-            stock_move_fifo(
+            allocations = stock_move_fifo(
                 conn, part_id=part_id, warehouse_id=main_wh, qty=amount,
                 move_type='委外发料', ref_type='outsourcing_order',
                 ref_id=parsed_id, operator_id=actor, notes=out_no,
             )
+            if order['sales_order_id'] is not None:
+                issued_by_part[part_id] = issued_by_part.get(part_id, 0.0) + amount
+                issued_lots_by_part.setdefault(part_id, []).extend(
+                    int(lot_id) for lot_id, _ in allocations
+                )
             stock_in(
                 conn, part_id=part_id, warehouse_id=sub_wh, qty=amount,
                 move_type='委外发料', lot_no=f'{out_no}-{part_id}',
@@ -425,6 +434,14 @@ def issue_outsourcing_materials(out_id, issues=None, user_id=None) -> dict[str, 
                 (amount, material_id),
             )
             issued[material_id] = amount
+
+        if order['sales_order_id'] is not None:
+            from .demand import consume_outsourcing_demand
+            consume_outsourcing_demand(
+                conn, int(order['sales_order_id']),
+                int(order['product_part_id']),
+                issued_by_part, issued_lots_by_part,
+            )
 
         received_row = conn.execute(
             'SELECT COALESCE(SUM(qty), 0) FROM outsourcing_receipt WHERE out_id = ?',
@@ -465,6 +482,30 @@ def issue_outsourcing_materials(out_id, issues=None, user_id=None) -> dict[str, 
                 'UPDATE outsourcing_order SET updated_at = CURRENT_TIMESTAMP WHERE id = ?',
                 (parsed_id,),
             )
+
+        if order['sales_order_id'] is not None:
+            sales_order = conn.execute(
+                'SELECT id, status FROM sales_order WHERE id = ?',
+                (int(order['sales_order_id']),),
+            ).fetchone()
+            if sales_order and sales_order['status'] == '已确认':
+                conn.execute(
+                    "UPDATE sales_order SET status = '生产中', updated_at = ? WHERE id = ?",
+                    (datetime.now().isoformat(), int(sales_order['id'])),
+                )
+                conn.execute('''
+                    UPDATE sales_order_line SET status = '生产中'
+                    WHERE order_id = ? AND product_part_id = ?
+                      AND shipped_qty < qty - 1e-9
+                      AND status NOT IN ('部分发货', '已发货')
+                ''', (int(sales_order['id']), int(order['product_part_id'])))
+                log_audit(conn, actor, 'sales_order', int(sales_order['id']),
+                          'start_production', {
+                              'out_id': parsed_id,
+                              'out_no': out_no,
+                              'from_status': '已确认',
+                              'to_status': '生产中',
+                          })
 
         from .demand import refresh_demand_reservations
         refresh_demand_reservations(conn)

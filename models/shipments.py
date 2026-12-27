@@ -6,7 +6,7 @@ from typing import Any
 
 from .audit import log_audit
 from .db import get_connection, transaction
-from .demand import refresh_demand_reservations
+from .demand import _consume_finished_demand, refresh_demand_reservations
 from .inventory import get_or_create_main_warehouse, stock_out
 from .sequence import next_document_number
 
@@ -108,64 +108,6 @@ def _order_lot_availability(conn, order_id: int, part_id: int) -> list[tuple[int
         if available > _QTY_EPSILON:
             result.append((int(row['id']), available))
     return result
-
-
-def _consume_finished_demand(conn, order_id: int, order_line_id: int,
-                             product_part_id: int, qty: float,
-                             preferred_lots: dict[int, float]) -> None:
-    """核销本订单该行成品层 demand 的 fulfilled_qty 与 active 预留。"""
-    demands = conn.execute(
-        'SELECT id, qty, fulfilled_qty FROM demand '
-        'WHERE order_id = ? AND order_line_id = ? AND part_id = ? '
-        'ORDER BY level, id',
-        (order_id, order_line_id, product_part_id),
-    ).fetchall()
-    remaining = float(qty)
-    preferred = set(preferred_lots.keys())
-    for demand in demands:
-        if remaining <= _QTY_EPSILON:
-            break
-        capacity = float(demand['qty']) - float(demand['fulfilled_qty'])
-        if capacity <= _QTY_EPSILON:
-            continue
-        take = min(remaining, capacity)
-        conn.execute(
-            'UPDATE demand SET fulfilled_qty = fulfilled_qty + ? WHERE id = ?',
-            (take, int(demand['id'])),
-        )
-        to_consume = take
-        reservations = conn.execute(
-            "SELECT id, lot_id, qty FROM reservation "
-            "WHERE demand_id = ? AND status = 'active' ORDER BY id",
-            (int(demand['id']),),
-        ).fetchall()
-        reservations = sorted(
-            reservations,
-            key=lambda row: (0 if int(row['lot_id'] or 0) in preferred else 1,
-                             int(row['id'])),
-        )
-        for res in reservations:
-            if to_consume <= _QTY_EPSILON:
-                break
-            res_qty = float(res['qty'])
-            if res_qty <= to_consume + _QTY_EPSILON:
-                conn.execute(
-                    "UPDATE reservation SET status = 'consumed' WHERE id = ?",
-                    (int(res['id']),),
-                )
-                to_consume -= res_qty
-            else:
-                conn.execute(
-                    'UPDATE reservation SET qty = ? WHERE id = ?',
-                    (res_qty - to_consume, int(res['id'])),
-                )
-                conn.execute(
-                    "INSERT INTO reservation (demand_id, lot_id, qty, status) "
-                    "VALUES (?, ?, ?, 'consumed')",
-                    (int(demand['id']), res['lot_id'], to_consume),
-                )
-                to_consume = 0.0
-        remaining -= take
 
 
 def create_shipment(sales_order_id, line_requests, notes='',

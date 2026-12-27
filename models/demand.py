@@ -18,6 +18,7 @@ __all__ = [
     'summarize_kitting',
     'get_shortages',
     'refresh_demand_reservations',
+    'consume_outsourcing_demand',
 ]
 
 
@@ -213,6 +214,100 @@ def create_order_demands(conn, order_id: int) -> dict[str, int]:
         'demand_count': counters['demand_count'],
         'reservation_count': counters['reservation_count'],
     }
+
+
+def _consume_demand_rows(conn, demand_rows, qty: float,
+                         preferred_lot_ids=None) -> float:
+    """核销给定 demand 行的 fulfilled_qty 与 active 预留，返回满足数量。"""
+    remaining = float(qty)
+    preferred = {int(lot_id) for lot_id in (preferred_lot_ids or [])}
+    for demand in demand_rows:
+        if remaining <= _QTY_EPSILON:
+            break
+        capacity = float(demand['qty']) - float(demand['fulfilled_qty'])
+        if capacity <= _QTY_EPSILON:
+            continue
+        take = min(remaining, capacity)
+        conn.execute(
+            'UPDATE demand SET fulfilled_qty = fulfilled_qty + ? WHERE id = ?',
+            (take, int(demand['id'])),
+        )
+        to_consume = take
+        reservations = conn.execute(
+            "SELECT id, lot_id, qty FROM reservation "
+            "WHERE demand_id = ? AND status = 'active' ORDER BY id",
+            (int(demand['id']),),
+        ).fetchall()
+        reservations = sorted(
+            reservations,
+            key=lambda row: (0 if int(row['lot_id'] or 0) in preferred else 1,
+                             int(row['id'])),
+        )
+        for res in reservations:
+            if to_consume <= _QTY_EPSILON:
+                break
+            res_qty = float(res['qty'])
+            if res_qty <= to_consume + _QTY_EPSILON:
+                conn.execute(
+                    "UPDATE reservation SET status = 'consumed' WHERE id = ?",
+                    (int(res['id']),),
+                )
+                to_consume -= res_qty
+            else:
+                conn.execute(
+                    'UPDATE reservation SET qty = ? WHERE id = ?',
+                    (res_qty - to_consume, int(res['id'])),
+                )
+                conn.execute(
+                    "INSERT INTO reservation (demand_id, lot_id, qty, status) "
+                    "VALUES (?, ?, ?, 'consumed')",
+                    (int(demand['id']), res['lot_id'], to_consume),
+                )
+                to_consume = 0.0
+        remaining -= take
+    return float(qty) - remaining
+
+
+def _consume_finished_demand(conn, order_id: int, order_line_id: int,
+                             product_part_id: int, qty: float,
+                             preferred_lots=None) -> float:
+    """核销本订单该行成品层 demand 的 fulfilled_qty 与 active 预留。"""
+    demands = conn.execute(
+        'SELECT id, qty, fulfilled_qty FROM demand '
+        'WHERE order_id = ? AND order_line_id = ? AND part_id = ? '
+        'ORDER BY level, id',
+        (order_id, order_line_id, product_part_id),
+    ).fetchall()
+    return _consume_demand_rows(conn, demands, qty, preferred_lots)
+
+
+def consume_outsourcing_demand(conn, order_id: int, product_part_id: int,
+                               issued_by_part: dict[int, float],
+                               issued_lots_by_part=None) -> float:
+    """委外发料核销关联订单/产品的叶子需求预留（调用方事务连接）。"""
+    if not isinstance(issued_by_part, dict):
+        return 0.0
+    lots_map = issued_lots_by_part if isinstance(issued_lots_by_part, dict) else {}
+    total = 0.0
+    for part_id in sorted(issued_by_part, key=lambda value: int(value)):
+        qty = float(issued_by_part[part_id])
+        if qty <= _QTY_EPSILON:
+            continue
+        demands = conn.execute(
+            '''
+            SELECT d.id, d.qty, d.fulfilled_qty
+            FROM demand d
+            JOIN sales_order_line sol ON sol.id = d.order_line_id
+            WHERE d.order_id = ? AND sol.product_part_id = ? AND d.part_id = ?
+            ORDER BY d.id
+            ''',
+            (int(order_id), int(product_part_id), int(part_id)),
+        ).fetchall()
+        if not demands:
+            continue
+        preferred = lots_map.get(part_id) or lots_map.get(str(part_id)) or []
+        total += _consume_demand_rows(conn, demands, qty, preferred)
+    return total
 
 
 def _reconcile_over_reserved_lots(conn) -> None:
