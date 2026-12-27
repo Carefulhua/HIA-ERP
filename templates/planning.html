@@ -41,6 +41,7 @@
                                 <th>数量</th>
                                 <th>齐套状态</th>
                                 <th>缺口</th>
+                                <th>操作</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -57,6 +58,15 @@
                                     </span>
                                 </td>
                                 <td>{{ line.gap_qty }}</td>
+                                <td>
+                                    <form method="POST" action="{{ url_for('planning.outsourcing_draft') }}" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="order_line_id" value="{{ line.id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-tools"></i> 生成委外加工单
+                                        </button>
+                                    </form>
+                                </td>
                             </tr>
                             {% endfor %}
                         </tbody>

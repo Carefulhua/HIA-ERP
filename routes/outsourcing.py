@@ -1,3 +1,4 @@
+import math
 from datetime import date
 
 from flask import (
@@ -25,6 +26,21 @@ def _optional_int(raw):
     if not -(2 ** 63) <= value <= 2 ** 63 - 1:
         return None
     return value
+
+
+def _prefill_qty(raw):
+    if not isinstance(raw, str):
+        return ''
+    text = raw.strip()
+    if not text:
+        return ''
+    try:
+        value = float(text)
+    except (TypeError, ValueError, OverflowError):
+        return ''
+    if not math.isfinite(value) or value <= 0:
+        return ''
+    return text
 
 
 @outsourcing_bp.route('/outsourcing')
@@ -70,6 +86,8 @@ def new_outsourcing():
         return redirect(url_for('outsourcing.outsourcing_detail', out_id=out_id))
 
     product_part_id = _optional_int(request.args.get('product_part_id'))
+    sales_order_id = _optional_int(request.args.get('sales_order_id'))
+    draft_qty = _prefill_qty(request.args.get('qty'))
     default_supplier_id = None
     if product_part_id is not None:
         default_supplier_id = models.get_default_outsourcing_supplier(product_part_id)
@@ -81,7 +99,11 @@ def new_outsourcing():
         today=date.today().isoformat(),
         default_suppliers=models.get_outsourcing_supplier_defaults(),
         product_part_id=product_part_id,
+        sales_order_id=sales_order_id,
         default_supplier_id=default_supplier_id,
+        draft_qty=draft_qty,
+        draft_due_date='',
+        draft_candidate=None,
     )
 
 

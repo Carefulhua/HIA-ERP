@@ -10,6 +10,12 @@
 
 <div class="card">
     <div class="card-body">
+        {% if draft_candidate %}
+        <div class="alert alert-info">
+            由计划页生成的委外单草稿：{{ draft_candidate.order_no }} / {{ draft_candidate.customer_name or '-' }} / {{ draft_candidate.product_part_number or '' }}，
+            请选择加工厂并确认数量与交期。
+        </div>
+        {% endif %}
         <form method="POST" action="{{ url_for('outsourcing.new_outsourcing') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="row g-3">
@@ -38,7 +44,7 @@
                 <div class="col-md-4">
                     <label class="form-label" for="qty">委外数量</label>
                     <input type="number" class="form-control" id="qty" name="qty"
-                           step="any" min="0.0001" required>
+                           step="any" min="0.0001" required value="{{ draft_qty or '' }}">
                     <small class="text-muted">建单时按产品 BOM 展开全部叶子物料及需求量</small>
                 </div>
                 <div class="col-md-4">
@@ -46,13 +52,13 @@
                     <select class="form-select" id="sales_order_id" name="sales_order_id">
                         <option value="">不关联订单</option>
                         {% for o in sales_orders %}
-                        <option value="{{ o.id }}">{{ o.order_no }}{% if o.customer_name %}（{{ o.customer_name }}）{% endif %}</option>
+                        <option value="{{ o.id }}"{{ ' selected' if sales_order_id == o.id else '' }}>{{ o.order_no }}{% if o.customer_name %}（{{ o.customer_name }}）{% endif %}</option>
                         {% endfor %}
                     </select>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="due_date">交期</label>
-                    <input type="date" class="form-control" id="due_date" name="due_date">
+                    <input type="date" class="form-control" id="due_date" name="due_date" value="{{ draft_due_date or '' }}">
                 </div>
                 <div class="col-12">
                     <label class="form-label" for="notes">备注</label>

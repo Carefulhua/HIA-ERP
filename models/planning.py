@@ -13,7 +13,48 @@ __all__ = [
     'UNSPECIFIED_GROUP_KEY',
     'get_shortage_po_draft',
     'create_shortage_po_drafts',
+    'get_outsourcing_draft_candidate',
 ]
+
+_OUTSOURCING_DRAFT_ALLOWED_STATUSES = ('已确认', '生产中', '部分发货')
+
+
+def get_outsourcing_draft_candidate(order_line_id) -> dict[str, Any]:
+    """校验订单行并返回计划页委外单草稿预填信息（只读）。"""
+    parsed_id = _parse_id(order_line_id)
+    if parsed_id is None:
+        raise ValueError('订单行不存在')
+    conn = get_connection()
+    try:
+        row = conn.execute('''
+            SELECT l.id AS order_line_id, l.order_id, l.product_part_id,
+                   l.qty, l.shipped_qty,
+                   COALESCE(NULLIF(TRIM(l.due_date), ''), so.due_date, '') AS due_date,
+                   so.order_no, so.status AS order_status,
+                   c.name AS customer_name,
+                   p.part_number AS product_part_number,
+                   p.internal_pn AS product_internal_pn,
+                   p.description AS product_description,
+                   p.item_type AS product_item_type
+            FROM sales_order_line l
+            JOIN sales_order so ON so.id = l.order_id
+            LEFT JOIN customer c ON c.id = so.customer_id
+            JOIN part p ON p.id = l.product_part_id
+            WHERE l.id = ?
+        ''', (parsed_id,)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise ValueError('订单行不存在')
+    data = dict(row)
+    status = data['order_status']
+    if status not in _OUTSOURCING_DRAFT_ALLOWED_STATUSES:
+        raise ValueError(f'当前订单状态 {status} 不可生成委外加工单')
+    qty = float(data['qty']) - float(data['shipped_qty'])
+    if qty <= 1e-9:
+        raise ValueError('订单行已无待生产数量')
+    data['qty'] = qty
+    return data
 
 
 def _suggest_supplier_id(conn, part_id: int) -> int | None:

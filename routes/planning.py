@@ -1,3 +1,5 @@
+from datetime import date
+
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 
 import models
@@ -19,6 +21,33 @@ def planning():
         'planning.html',
         views=views,
         shortages=models.get_shortages(),
+    )
+
+
+@planning_bp.route('/planning/outsourcing-draft', methods=['POST'])
+@login_required
+def outsourcing_draft():
+    try:
+        candidate = models.get_outsourcing_draft_candidate(
+            request.form.get('order_line_id', '')
+        )
+    except ValueError as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('planning.planning'))
+    product_part_id = candidate['product_part_id']
+    return render_template(
+        'outsourcing_form.html',
+        suppliers=models.get_suppliers(),
+        products=models.get_products(),
+        sales_orders=models.get_sales_orders(),
+        today=date.today().isoformat(),
+        default_suppliers=models.get_outsourcing_supplier_defaults(),
+        product_part_id=product_part_id,
+        sales_order_id=candidate['order_id'],
+        default_supplier_id=models.get_default_outsourcing_supplier(product_part_id),
+        draft_qty=format(candidate['qty'], 'g'),
+        draft_due_date=candidate.get('due_date') or '',
+        draft_candidate=candidate,
     )
 
 
