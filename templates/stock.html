@@ -98,6 +98,7 @@
                     <th>来源类型</th>
                     <th>来源单据</th>
                     <th>收货时间</th>
+                    <th>追溯</th>
                 </tr>
             </thead>
             <tbody>
@@ -111,10 +112,11 @@
                     <td><span class="badge bg-secondary">{{ lot.source_type or '-' }}</span></td>
                     <td>{{ lot.source_id if lot.source_id else '-' }}</td>
                     <td><small class="text-muted">{{ (lot.received_at or '')[:16] or '-' }}</small></td>
+                    <td><a href="{{ url_for('reports.trace_lot', lot_id=lot.id) }}">追溯</a></td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="8" class="text-center text-muted py-4">
+                    <td colspan="9" class="text-center text-muted py-4">
                         <i class="bi bi-inbox fs-3"></i>
                         <p class="mt-2">暂无库存批次</p>
                     </td>

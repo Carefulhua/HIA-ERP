@@ -1,5 +1,178 @@
 {% extends "base.html" %}
 {% block title %}报表与追溯 - 物料管理系统{% endblock %}
 {% block content %}
-<h4>报表与追溯</h4>
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-graph-up"></i> 报表与追溯</h4>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header"><i class="bi bi-search"></i> 批次追溯查询</div>
+    <div class="card-body">
+        <form class="row g-2 align-items-end" method="GET" action="{{ url_for('reports.trace_lot') }}">
+            <div class="col-md-4">
+                <label class="form-label" for="trace-lot-id">批次ID</label>
+                <input id="trace-lot-id" type="number" class="form-control" name="lot_id" min="1" placeholder="输入库存批次ID">
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">追溯批次</button>
+            </div>
+            <div class="col-md-3">
+                <a href="{{ url_for('inventory.stock_overview') }}" class="btn btn-outline-secondary">前往库存与批次</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">呆滞库存</div>
+    <div class="card-body">
+        <form class="row g-2 align-items-end mb-3" method="GET" action="{{ url_for('reports.index') }}">
+            <div class="col-auto">
+                <label class="form-label" for="days">呆滞天数（>=）</label>
+                <input id="days" type="number" class="form-control" name="days" min="0" max="3650" value="{{ days }}">
+            </div>
+            <div class="col-auto">
+                <label class="form-label" for="warehouse-id">仓库</label>
+                <select id="warehouse-id" class="form-select" name="warehouse_id">
+                    <option value="">全部仓库</option>
+                    {% for w in warehouses %}
+                    <option value="{{ w.id }}" {{ 'selected' if warehouse_id == w.id }}>{{ w.name }}（{{ w.code }}）</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary">筛选</button>
+            </div>
+        </form>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>物料</th>
+                        <th>仓库</th>
+                        <th>批次号</th>
+                        <th>数量</th>
+                        <th>来源类型</th>
+                        <th>入库时间</th>
+                        <th>最后变动</th>
+                        <th>呆滞天数</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lot in stagnant %}
+                    <tr>
+                        <td>
+                            <a href="{{ url_for('materials.material_detail', material_id=lot.part_id) }}">
+                                <code>{{ lot.part_number or lot.internal_pn or '-' }}</code>
+                            </a>
+                            <div class="small text-muted">{{ lot.description or '' }}</div>
+                        </td>
+                        <td>{{ lot.warehouse_name }}（{{ lot.warehouse_code }}）</td>
+                        <td>{{ lot.lot_no or '-' }}</td>
+                        <td>{{ lot.qty }}</td>
+                        <td><span class="badge bg-secondary">{{ lot.source_type or '-' }}</span></td>
+                        <td><small class="text-muted">{{ (lot.received_at or '')[:16] or '-' }}</small></td>
+                        <td><small class="text-muted">{{ (lot.last_move_at or '')[:16] or '-' }}</small></td>
+                        <td>{{ lot.idle_days }}</td>
+                        <td>
+                            <a href="{{ url_for('reports.trace_lot', lot_id=lot.id) }}" class="btn btn-sm btn-outline-primary">追溯</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">暂无呆滞库存</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">缺料汇总</div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>内部料号</th>
+                    <th>料号</th>
+                    <th>描述</th>
+                    <th>单位</th>
+                    <th>缺口数量</th>
+                    <th>需求行数</th>
+                    <th>订单数</th>
+                    <th>涉及订单</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in shortages %}
+                <tr>
+                    <td><code>{{ row.internal_pn or '-' }}</code></td>
+                    <td><a href="{{ url_for('materials.material_detail', material_id=row.part_id) }}">{{ row.part_number or '-' }}</a></td>
+                    <td>{{ row.description or '-' }}</td>
+                    <td>{{ row.unit or '-' }}</td>
+                    <td>{{ row.gap_qty }}</td>
+                    <td>{{ row.demand_count }}</td>
+                    <td>{{ row.order_count }}</td>
+                    <td>{{ row.order_nos or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">暂无缺料</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">齐套报表</div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>订单号</th>
+                    <th>客户</th>
+                    <th>产品</th>
+                    <th>交期</th>
+                    <th>订单状态</th>
+                    <th>齐套状态</th>
+                    <th>需求量</th>
+                    <th>覆盖量</th>
+                    <th>缺口</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in kitting %}
+                <tr>
+                    <td><a href="{{ url_for('orders.order_detail', order_id=row.order_id) }}">{{ row.order_no }}</a></td>
+                    <td>{{ row.customer_name or '-' }}</td>
+                    <td>{{ row.product_labels|join('、') if row.product_labels else '-' }}</td>
+                    <td>{{ row.due_date or '-' }}</td>
+                    <td>{{ row.status }}</td>
+                    <td>
+                        {% if row.kitting_status == '已齐套' %}
+                        <span class="badge bg-success">{{ row.kitting_status }}</span>
+                        {% elif row.kitting_status == '部分齐套' %}
+                        <span class="badge bg-warning text-dark">{{ row.kitting_status }}</span>
+                        {% else %}
+                        <span class="badge bg-secondary">{{ row.kitting_status }}</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ row.required_qty }}</td>
+                    <td>{{ row.covered_qty }}</td>
+                    <td>{{ row.gap_qty }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">暂无齐套数据</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
 {% endblock %}

@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}批次追溯 - 物料管理系统{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4><i class="bi bi-search"></i> 批次追溯</h4>
+    <a href="{{ url_for('reports.index') }}" class="btn btn-outline-secondary btn-sm">返回报表与追溯</a>
+</div>
+
+{% if trace is none %}
+<div class="card">
+    <div class="card-body">
+        <form class="row g-2 align-items-end" method="GET" action="{{ url_for('reports.trace_lot') }}">
+            <div class="col-md-4">
+                <label class="form-label" for="lot-id">批次ID</label>
+                <input id="lot-id" type="number" class="form-control" name="lot_id" min="1"
+                       value="{{ lot_id }}" placeholder="输入库存批次ID">
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary">追溯批次</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% else %}
+<div class="card mb-3">
+    <div class="card-header">批次信息</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-4"><strong>料号：</strong>{{ trace.lot.part_number or '-' }}</div>
+            <div class="col-md-4"><strong>内部料号：</strong><code>{{ trace.lot.internal_pn or '-' }}</code></div>
+            <div class="col-md-4"><strong>描述：</strong>{{ trace.lot.description or '-' }}</div>
+            <div class="col-md-4"><strong>仓库：</strong>{{ trace.lot.warehouse_name }}（{{ trace.lot.warehouse_code }}）</div>
+            <div class="col-md-4"><strong>批次号：</strong>{{ trace.lot.lot_no or '-' }}</div>
+            <div class="col-md-4"><strong>数量：</strong>{{ trace.lot.qty }}</div>
+            <div class="col-md-4"><strong>来源类型：</strong>{{ trace.lot.source_type or '-' }}</div>
+            <div class="col-md-4"><strong>来源ID：</strong>{{ trace.lot.source_id if trace.lot.source_id else '-' }}</div>
+            <div class="col-md-4"><strong>供应商：</strong>{{ trace.lot.supplier_name or '-' }}</div>
+            <div class="col-md-4"><strong>收货时间：</strong>{{ trace.lot.received_at or '-' }}</div>
+            <div class="col-md-4"><strong>单位：</strong>{{ trace.lot.unit or '-' }}</div>
+            <div class="col-md-4"><strong>物料类型：</strong>{{ trace.lot.item_type or '-' }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">来源单据</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-4"><strong>来源标签：</strong>{{ trace.source.label or '-' }}</div>
+            <div class="col-md-4"><strong>单据编号：</strong>
+                {% if trace.source.doc_type == 'purchase_order' and trace.source.doc_id %}
+                <a href="{{ url_for('po.po_detail', id=trace.source.doc_id) }}">{{ trace.source.doc_no }}</a>
+                {% elif trace.source.doc_type == 'outsourcing_order' and trace.source.doc_id %}
+                <a href="{{ url_for('outsourcing.outsourcing_detail', out_id=trace.source.doc_id) }}">{{ trace.source.doc_no }}</a>
+                {% else %}
+                {{ trace.source.doc_no or '-' }}
+                {% endif %}
+            </div>
+            <div class="col-md-4"><strong>状态：</strong>{{ trace.source.status or '-' }}</div>
+            <div class="col-md-4"><strong>供应商/加工厂：</strong>{{ trace.source.supplier_name or '-' }}</div>
+            <div class="col-md-4"><strong>关联销售订单：</strong>{{ trace.source.sales_order_no or '-' }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">来源发料批次</div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>物料</th>
+                    <th>批次号</th>
+                    <th>仓库</th>
+                    <th>当前数量</th>
+                    <th>来源</th>
+                    <th>来源单据号</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for lot in trace.origin_lots %}
+                <tr>
+                    <td>{{ lot.part_number or lot.internal_pn or '-' }}</td>
+                    <td>{{ lot.lot_no or '-' }}</td>
+                    <td>{{ lot.warehouse_name or '-' }}</td>
+                    <td>{{ lot.qty }}</td>
+                    <td>{{ lot.source_type or '-' }}</td>
+                    <td>{{ lot.source_doc_no or '-' }}</td>
+                    <td><a href="{{ url_for('reports.trace_lot', lot_id=lot.id) }}">追溯</a></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-3">无上游批次</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">外协仓发料批次</div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>物料</th>
+                    <th>批次号</th>
+                    <th>仓库</th>
+                    <th>当前数量</th>
+                    <th>来源</th>
+                    <th>来源单据号</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for lot in trace.issued_lots %}
+                <tr>
+                    <td>{{ lot.part_number or lot.internal_pn or '-' }}</td>
+                    <td>{{ lot.lot_no or '-' }}</td>
+                    <td>{{ lot.warehouse_name or '-' }}</td>
+                    <td>{{ lot.qty }}</td>
+                    <td>{{ lot.source_type or '-' }}</td>
+                    <td>{{ lot.source_doc_no or '-' }}</td>
+                    <td><a href="{{ url_for('reports.trace_lot', lot_id=lot.id) }}">追溯</a></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-3">无关联发料批次</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">库存流水</div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>时间</th>
+                    <th>类型</th>
+                    <th>数量</th>
+                    <th>调出仓</th>
+                    <th>调入仓</th>
+                    <th>关联单据</th>
+                    <th>状态</th>
+                    <th>关联方</th>
+                    <th>关联订单</th>
+                    <th>经办人</th>
+                    <th>备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for move in trace.moves %}
+                <tr>
+                    <td><small class="text-muted">{{ (move.created_at or '')[:16] or '-' }}</small></td>
+                    <td>{{ move.move_type }}</td>
+                    <td>{{ move.qty }}</td>
+                    <td>{{ move.from_warehouse_name or '-' }}</td>
+                    <td>{{ move.to_warehouse_name or '-' }}</td>
+                    <td>
+                        {% if move.doc_type == 'shipment' and move.doc_id %}
+                        <a href="{{ url_for('shipments.shipment_detail', shipment_id=move.doc_id) }}">{{ move.doc_no }}</a>
+                        {% elif move.doc_type == 'purchase_order' and move.doc_id %}
+                        <a href="{{ url_for('po.po_detail', id=move.doc_id) }}">{{ move.doc_no }}</a>
+                        {% elif move.doc_type == 'outsourcing_order' and move.doc_id %}
+                        <a href="{{ url_for('outsourcing.outsourcing_detail', out_id=move.doc_id) }}">{{ move.doc_no }}</a>
+                        {% else %}
+                        {{ move.doc_no or '-' }}
+                        {% endif %}
+                    </td>
+                    <td>{{ move.doc_status or '-' }}</td>
+                    <td>{{ move.party_name or '-' }}</td>
+                    <td>{{ move.related_order_no or '-' }}</td>
+                    <td>{{ move.operator_name or '-' }}</td>
+                    <td>{{ move.notes or '-' }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="11" class="text-center text-muted py-3">暂无库存流水</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
