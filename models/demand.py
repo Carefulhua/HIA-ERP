@@ -260,7 +260,7 @@ def _reconcile_over_reserved_lots(conn) -> None:
 
 
 def refresh_demand_reservations(conn) -> float:
-    """在调用方事务内为已确认/生产中订单的叶子需求补足 active 预留。
+    """在调用方事务内为已确认/生产中/部分发货订单的叶子需求补足 active 预留。
 
     先裁减超占批次的多余 active 预留（库存被扣减后保持每批次预留不超批次
     数量），再仅为未满足缺口按主仓批次 FIFO 新增预留（不新增 demand、不改
@@ -276,7 +276,7 @@ def refresh_demand_reservations(conn) -> float:
                ), 0) AS reserved_qty
         FROM demand d
         JOIN sales_order so ON so.id = d.order_id
-        WHERE so.status IN ('已确认', '生产中')
+        WHERE so.status IN ('已确认', '生产中', '部分发货')
           AND NOT EXISTS (
               SELECT 1 FROM product_bom_line b
               WHERE b.product_part_id = d.part_id

@@ -305,6 +305,12 @@ def cancel_sales_order(order_id, user_id=None) -> None:
             'SELECT 1 FROM shipment WHERE sales_order_id = ? LIMIT 1', (parsed_id,)
         ).fetchone():
             raise ValueError('订单已生成发货单，不可取消')
+        if status == '已确认' and conn.execute(
+            "SELECT 1 FROM outsourcing_order WHERE sales_order_id = ? "
+            "AND status != '已取消' LIMIT 1",
+            (parsed_id,),
+        ).fetchone():
+            raise ValueError('订单已关联委外单，不可取消，请先取消委外单')
 
         released_reservations = 0
         if status == '已确认':

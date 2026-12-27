@@ -204,10 +204,15 @@ def test_order_update_cancel_blocked_by_shipment_or_outsourcing(app, make_part, 
     oid2, _ = models.create_sales_order(cid, [{'product_part_id': fg, 'qty': 2}])
     models.confirm_sales_order(oid2, user_id=1)
     sup = make_supplier('加工厂S')
-    models.create_outsourcing_order(sup, fg, 1, sales_order_id=oid2, created_by=1)
+    out_id, _ = models.create_outsourcing_order(sup, fg, 1, sales_order_id=oid2, created_by=1)
     with pytest.raises(ValueError, match='不可修改'):
         models.update_sales_order(oid2, cid, [{'product_part_id': fg, 'qty': 1}], user_id=1)
+    with pytest.raises(ValueError, match='不可取消'):
+        models.cancel_sales_order(oid2, user_id=1)
     assert models.get_sales_order(oid2)['status'] == '已确认'
+    models.cancel_outsourcing_order(out_id, user_id=1)
+    models.cancel_sales_order(oid2, user_id=1)
+    assert models.get_sales_order(oid2)['status'] == '已取消'
 
 
 def test_validation_and_out_of_range_ids(app, make_part):
@@ -225,3 +230,34 @@ def test_validation_and_out_of_range_ids(app, make_part):
         models.create_shipment(2 ** 63, [{'order_line_id': line_id, 'qty': 1}])
     assert models.get_shipment(2 ** 63) is None
     assert models.get_shipments(sales_order_id=2 ** 63) == []
+
+
+def test_refresh_reservations_includes_partially_shipped_orders(app, make_part):
+    # 无 BOM 成品：库存 3 时确认 5 套订单 -> 覆盖 demand 3 + 缺口 demand 2
+    fg = make_part('FG-SH-PARTIAL', item_type='成品')
+    cid = models.create_customer('部分发货客户')
+    oid, _ = models.create_sales_order(cid, [
+        {'product_part_id': fg, 'qty': 5, 'unit_price': 10},
+    ])
+    _stock(fg, 3, 'L1')
+    models.confirm_sales_order(oid, user_id=1)
+    line_id = models.get_sales_order_lines(oid)[0]['id']
+    sid, _ = models.create_shipment(oid, [{'order_line_id': line_id, 'qty': 3}])
+    models.ship_shipment(sid, user_id=1)
+    assert models.get_sales_order(oid)['status'] == '部分发货'
+
+    # 新入 5 个后，部分发货订单的剩余缺口也应自动获得预留（2 个）
+    _stock(fg, 5, 'L2')
+    with transaction() as conn:
+        models.refresh_demand_reservations(conn)
+    assert sum(d['reserved_qty'] for d in models.get_order_demands(oid)) == pytest.approx(2.0)
+
+    # 后续订单不能抢走第一单剩余 2 个的预留
+    oid2, _ = models.create_sales_order(cid, [
+        {'product_part_id': fg, 'qty': 5, 'unit_price': 10},
+    ])
+    models.confirm_sales_order(oid2, user_id=1)
+    sid2, _ = models.create_shipment(oid, [{'order_line_id': line_id, 'qty': 2}])
+    result = models.ship_shipment(sid2, user_id=1)
+    assert result['order_status'] == '已完成'
+    assert models.get_sales_order(oid)['status'] == '已完成'
