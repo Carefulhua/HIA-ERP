@@ -47,9 +47,12 @@ def _parse_days(days: Any) -> int:
         value = days
     elif isinstance(days, str):
         text = days.strip()
-        if not text or not text.isdigit():
+        if not text or not text.isascii() or not text.isdigit():
             raise ValueError('呆滞天数必须为非负整数')
-        value = int(text)
+        try:
+            value = int(text)
+        except ValueError as exc:
+            raise ValueError('呆滞天数必须为非负整数') from exc
     else:
         raise ValueError('呆滞天数必须为非负整数')
     if value < 0:

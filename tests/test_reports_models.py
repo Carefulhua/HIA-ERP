@@ -136,3 +136,9 @@ def test_operations_dashboard_counts_and_shortage_top(app, make_part, make_suppl
     top = ops['shortage_top'][0]
     assert top['part_id'] == leaf and top['gap_qty'] == pytest.approx(6.0)
     assert top['part_number'] == 'R-OPS-T'
+
+
+@pytest.mark.parametrize('bad', ['²', '9' * 5000])
+def test_stagnant_stock_rejects_non_ascii_or_huge_digit_strings(app, bad):
+    with pytest.raises(ValueError, match='呆滞天数必须为非负整数'):
+        models.get_stagnant_stock(days=bad)

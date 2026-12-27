@@ -75,3 +75,12 @@ def test_stock_page_links_to_lot_trace(client, login, make_user, make_part):
     lot_id = _lot(part_id, qty=2, lot_no='LINK-LOT')
     html = client.get('/stock').get_data(as_text=True)
     assert '追溯' in html and f'/reports/trace?lot_id={lot_id}' in html
+
+
+def test_reports_rejects_unicode_and_huge_days_without_500(client, login, make_user):
+    make_user('rptuser4', 'pw123456', 'user')
+    login('rptuser4', 'pw123456')
+    for bad in ('²', '9' * 5000):
+        resp = client.get('/reports', query_string={'days': bad})
+        assert resp.status_code == 200
+        assert '呆滞天数必须为 0~3650 的整数' in resp.get_data(as_text=True)

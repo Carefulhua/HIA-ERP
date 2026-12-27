@@ -29,11 +29,16 @@ def index():
     if not raw_days:
         days = 30
     else:
-        if not raw_days.isdigit() or not (0 <= int(raw_days) <= 3650):
+        try:
+            if not raw_days.isascii() or not raw_days.isdigit():
+                raise ValueError
+            parsed_days = int(raw_days)
+            if not (0 <= parsed_days <= 3650):
+                raise ValueError
+            days = parsed_days
+        except ValueError:
             flash('呆滞天数必须为 0~3650 的整数', 'error')
             days = 30
-        else:
-            days = int(raw_days)
     warehouse_id = _safe_int(request.args.get('warehouse_id'))
 
     warehouses = models.get_warehouses()
