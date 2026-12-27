@@ -30,3 +30,4 @@ from .planning import *
 from .outsourcing import *
 from .shipments import *
 from .statements import *
+from .trace import *
