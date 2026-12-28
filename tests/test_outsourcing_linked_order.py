@@ -150,3 +150,30 @@ def test_issue_linked_draft_order_does_not_advance_status(
         "SELECT COUNT(*) FROM audit_log WHERE entity_type='sales_order' AND entity_id=? AND action='start_production'",
         (oid,)).fetchone()[0] == 0
     conn.close()
+
+
+def test_issue_does_not_advance_order_without_matching_product_line(
+        app, make_part, make_supplier, make_user):
+    uid = make_user('issuer4', 'pw123456', 'user')
+    ordered_fg = make_part('FG-ORDERED', item_type='成品')
+    other_fg = make_part('FG-OTHER', item_type='成品')
+    leaf = make_part('R-OTHER')
+    models.add_product_bom_line(other_fg, 'R-OTHER', qty=1)
+    _stock(leaf, 2, 'LOTH')
+    cid = models.create_customer('无匹配行客户')
+    oid, _ = models.create_sales_order(cid, [
+        {'product_part_id': ordered_fg, 'qty': 2, 'unit_price': 5},
+    ])
+    models.confirm_sales_order(oid, user_id=1)
+    sid = make_supplier('无匹配行加工厂')
+    out_id, _ = models.create_outsourcing_order(
+        sid, other_fg, 2, sales_order_id=oid, created_by=uid)
+    models.issue_outsourcing_materials(out_id, None, user_id=uid)
+    assert models.get_outsourcing_order(out_id)['status'] == '已发料'
+    assert models.get_sales_order(oid)['status'] == '已确认'
+    assert models.get_sales_order_lines(oid)[0]['status'] == '待齐套'
+    conn = models.get_connection()
+    assert conn.execute(
+        "SELECT COUNT(*) FROM audit_log WHERE entity_type='sales_order' AND entity_id=? AND action='start_production'",
+        (oid,)).fetchone()[0] == 0
+    conn.close()

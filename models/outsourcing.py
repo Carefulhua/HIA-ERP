@@ -488,7 +488,14 @@ def issue_outsourcing_materials(out_id, issues=None, user_id=None) -> dict[str, 
                 'SELECT id, status FROM sales_order WHERE id = ?',
                 (int(order['sales_order_id']),),
             ).fetchone()
-            if sales_order and sales_order['status'] == '已确认':
+            matching_line = conn.execute('''
+                SELECT 1 FROM sales_order_line
+                WHERE order_id = ? AND product_part_id = ?
+                  AND shipped_qty < qty - 1e-9
+                  AND status NOT IN ('部分发货', '已发货')
+                LIMIT 1
+            ''', (int(order['sales_order_id']), int(order['product_part_id']))).fetchone()
+            if sales_order and sales_order['status'] == '已确认' and matching_line:
                 conn.execute(
                     "UPDATE sales_order SET status = '生产中', updated_at = ? WHERE id = ?",
                     (datetime.now().isoformat(), int(sales_order['id'])),

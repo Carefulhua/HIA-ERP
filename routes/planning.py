@@ -45,7 +45,7 @@ def outsourcing_draft():
         product_part_id=product_part_id,
         sales_order_id=candidate['order_id'],
         default_supplier_id=models.get_default_outsourcing_supplier(product_part_id),
-        draft_qty=format(candidate['qty'], 'g'),
+        draft_qty=format(candidate['qty'], '.15g'),
         draft_due_date=candidate.get('due_date') or '',
         draft_candidate=candidate,
     )

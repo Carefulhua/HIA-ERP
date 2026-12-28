@@ -118,3 +118,34 @@ def test_outsourcing_new_query_prefill(
     assert re.search(r'name="qty"[^>]*value="3.5"', html, re.S)
     bad = client.get('/outsourcing/new?sales_order_id=abc&qty=abc')
     assert bad.status_code == 200 and 'value="abc"' not in bad.get_data(as_text=True)
+
+
+def test_outsourcing_draft_preserves_quantity_precision(
+        app, client, make_part, make_user, login):
+    _login(make_user, login)
+    fg = make_part('FG-PREC', item_type='成品')
+    cid = models.create_customer('精度客户')
+    oid, _ = models.create_sales_order(cid, [
+        {'product_part_id': fg, 'qty': 12345.67, 'unit_price': 1},
+    ])
+    models.confirm_sales_order(oid, user_id=1)
+    line_id = models.get_sales_order_lines(oid)[0]['id']
+    resp = client.post('/planning/outsourcing-draft',
+                       data={'order_line_id': str(line_id)})
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert re.search(r'name="qty"[^>]*value="12345\.67"', html, re.S)
+
+
+def test_outsourcing_new_prefill_canonicalizes_quantity(
+        app, client, make_part, make_supplier, make_user, login):
+    _login(make_user, login)
+    fg, leaf, cid, oid, line_id, sid = _setup(make_part, make_supplier)
+    html = client.get(f'/outsourcing/new?sales_order_id={oid}&qty=1e3').get_data(as_text=True)
+    assert re.search(r'name="qty"[^>]*value="1000"', html, re.S)
+    assert 'value="1e3"' not in html
+    html = client.get('/outsourcing/new?qty=%2B3').get_data(as_text=True)
+    assert re.search(r'name="qty"[^>]*value="3"', html, re.S)
+    assert 'value="+3"' not in html
+    html = client.get('/outsourcing/new?qty=003.50').get_data(as_text=True)
+    assert re.search(r'name="qty"[^>]*value="3\.5"', html, re.S)

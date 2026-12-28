@@ -40,7 +40,7 @@ def _prefill_qty(raw):
         return ''
     if not math.isfinite(value) or value <= 0:
         return ''
-    return text
+    return format(value, '.15g')
 
 
 @outsourcing_bp.route('/outsourcing')
