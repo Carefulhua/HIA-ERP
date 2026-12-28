@@ -5,6 +5,13 @@ import models
 reports_bp = Blueprint('reports', __name__)
 _SQLITE_INT_MIN = -(2 ** 63)
 _SQLITE_INT_MAX = 2 ** 63 - 1
+SOURCE_TYPE_LABELS = {
+    'purchase': '采购入库',
+    'outsourcing': '委外入库',
+    'outsourcing_issue': '委外发料',
+    'adjust': '库存调整',
+    'initial': '期初库存',
+}
 
 
 def _safe_int(raw: str | None) -> int | None:
@@ -73,9 +80,12 @@ def index():
 def trace_lot():
     raw_id = (request.args.get('lot_id') or '').strip()
     if not raw_id:
-        return render_template('trace_detail.html', trace=None, lot_id='')
+        return render_template(
+            'trace_detail.html', trace=None, lot_id='',
+            source_type_labels=SOURCE_TYPE_LABELS)
     trace = models.trace_lot(raw_id)
     if trace is None:
         abort(404)
     return render_template(
-        'trace_detail.html', trace=trace, lot_id=trace['lot']['id'])
+        'trace_detail.html', trace=trace, lot_id=trace['lot']['id'],
+        source_type_labels=SOURCE_TYPE_LABELS)

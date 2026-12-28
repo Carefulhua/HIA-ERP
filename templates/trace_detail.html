@@ -32,7 +32,7 @@
             <div class="col-md-4"><strong>仓库：</strong>{{ trace.lot.warehouse_name }}（{{ trace.lot.warehouse_code }}）</div>
             <div class="col-md-4"><strong>批次号：</strong>{{ trace.lot.lot_no or '-' }}</div>
             <div class="col-md-4"><strong>数量：</strong>{{ trace.lot.qty }}</div>
-            <div class="col-md-4"><strong>来源类型：</strong>{{ trace.lot.source_type or '-' }}</div>
+            <div class="col-md-4"><strong>来源类型：</strong>{{ source_type_labels.get(trace.lot.source_type, trace.lot.source_type or '-') }}</div>
             <div class="col-md-4"><strong>来源ID：</strong>{{ trace.lot.source_id if trace.lot.source_id else '-' }}</div>
             <div class="col-md-4"><strong>供应商：</strong>{{ trace.lot.supplier_name or '-' }}</div>
             <div class="col-md-4"><strong>收货时间：</strong>{{ trace.lot.received_at or '-' }}</div>
@@ -85,7 +85,7 @@
                     <td>{{ lot.lot_no or '-' }}</td>
                     <td>{{ lot.warehouse_name or '-' }}</td>
                     <td>{{ lot.qty }}</td>
-                    <td>{{ lot.source_type or '-' }}</td>
+                    <td>{{ source_type_labels.get(lot.source_type, lot.source_type or '-') }}</td>
                     <td>{{ lot.source_doc_no or '-' }}</td>
                     <td><a href="{{ url_for('reports.trace_lot', lot_id=lot.id) }}">追溯</a></td>
                 </tr>
@@ -121,7 +121,7 @@
                     <td>{{ lot.lot_no or '-' }}</td>
                     <td>{{ lot.warehouse_name or '-' }}</td>
                     <td>{{ lot.qty }}</td>
-                    <td>{{ lot.source_type or '-' }}</td>
+                    <td>{{ source_type_labels.get(lot.source_type, lot.source_type or '-') }}</td>
                     <td>{{ lot.source_doc_no or '-' }}</td>
                     <td><a href="{{ url_for('reports.trace_lot', lot_id=lot.id) }}">追溯</a></td>
                 </tr>

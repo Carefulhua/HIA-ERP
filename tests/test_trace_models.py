@@ -1,4 +1,3 @@
-import pytest
 import models
 from models import transaction
 
@@ -111,4 +110,33 @@ def test_trace_adjust_lot_and_invalid_ids(app, make_part):
     assert models.trace_lot('abc') is None
     assert models.trace_lot(True) is None
     assert models.trace_lot(2 ** 63) is None
+    assert models.trace_lot('9' * 100) is None
     assert models.trace_lot(999999) is None
+
+
+def test_trace_includes_zero_qty_origin_and_issued_lots(app, make_part, make_supplier):
+    raw_id = make_part('R-TR-ZERO')
+    fg_id = make_part('FG-TR-ZERO', item_type='成品')
+    models.add_product_bom_line(fg_id, 'R-TR-ZERO', qty=1)
+    supplier_id = make_supplier('加工厂-TR-ZERO')
+
+    po_id, _ = models.create_po(supplier_id, None, [
+        {'part_number': 'R-TR-ZERO', 'quantity': 2, 'unit_price': 1},
+    ])
+    models.approve_po(po_id, 1)
+    item = models.get_po_items(po_id)[0]
+    models.receive_po(po_id, {item['id']: 2}, user_id=1)
+    raw_lot = models.get_lots(part_id=raw_id)[0]
+
+    out_id, _ = models.create_outsourcing_order(supplier_id, fg_id, 2, created_by=1)
+    models.issue_outsourcing_materials(out_id, user_id=1)
+    main_wh_id = next(w['id'] for w in models.get_warehouses() if w['type'] == 'main')
+    assert models.get_lots(part_id=raw_id, warehouse_id=main_wh_id) == []
+    models.receive_outsourcing_order(out_id, 2, user_id=1)
+    finished_lot = models.get_lots(part_id=fg_id)[0]
+
+    trace = models.trace_lot(finished_lot['id'])
+    assert [l['id'] for l in trace['origin_lots']] == [raw_lot['id']]
+    assert trace['origin_lots'][0]['qty'] == 0.0
+    assert len(trace['issued_lots']) == 1
+    assert trace['issued_lots'][0]['qty'] == 0.0

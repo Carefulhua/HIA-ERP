@@ -1,4 +1,3 @@
-from datetime import datetime
 import pytest
 import models
 from models import transaction

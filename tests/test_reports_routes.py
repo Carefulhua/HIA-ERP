@@ -1,3 +1,5 @@
+import re
+
 import models
 from models import transaction
 
@@ -64,7 +66,8 @@ def test_trace_page_renders_lot_source_and_moves_and_404s(
     html = page.get_data(as_text=True)
     for text in ('批次追溯', 'R-TRACE-RT', 'TR-RT-LOT', '库存调整', '库存流水'):
         assert text in html
-    for bad in ('abc', str(2 ** 63), '99999999'):
+    assert re.search(r'<strong>来源类型：</strong>\s*库存调整', html)
+    for bad in ('abc', str(2 ** 63), '99999999', '9' * 100):
         assert client.get(f'/reports/trace?lot_id={bad}').status_code == 404
 
 

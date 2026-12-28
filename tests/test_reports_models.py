@@ -1,4 +1,3 @@
-from datetime import datetime
 import pytest
 import models
 from models import transaction
@@ -142,3 +141,38 @@ def test_operations_dashboard_counts_and_shortage_top(app, make_part, make_suppl
 def test_stagnant_stock_rejects_non_ascii_or_huge_digit_strings(app, bad):
     with pytest.raises(ValueError, match='呆滞天数必须为非负整数'):
         models.get_stagnant_stock(days=bad)
+
+
+def test_stagnant_stock_falls_back_to_received_at_without_moves(app, make_part):
+    part_id = make_part('R-IDLE-NOMOVE')
+    with transaction() as conn:
+        wh = models.get_or_create_main_warehouse(conn)
+        cursor = conn.execute(
+            "INSERT INTO stock_lot (part_id, warehouse_id, lot_no, qty, source_type, received_at) "
+            "VALUES (?, ?, 'NOMOVE-LOT', 2, 'initial', '2026-01-01 00:00:00')",
+            (part_id, wh),
+        )
+        lot_id = cursor.lastrowid
+    rows = models.get_stagnant_stock(days=30, as_of='2026-02-01')
+    target = next(r for r in rows if r['id'] == lot_id)
+    assert target['lot_no'] == 'NOMOVE-LOT'
+    assert target['idle_days'] == 31
+    assert models.get_stagnant_stock(
+        days=30, as_of='2026-02-01', warehouse_id=10 ** 100) == []
+
+
+def test_kitting_report_status_filter_includes_production_and_partial(app, make_part):
+    fg = make_part('FG-KIT-STATUS', item_type='成品')
+    cid = models.create_customer('齐套状态客户')
+    ids = {}
+    for status in ('草稿', '已确认', '生产中', '部分发货', '已完成', '已取消'):
+        order_id, _ = models.create_sales_order(cid, [
+            {'product_part_id': fg, 'qty': 1, 'unit_price': 1},
+        ])
+        with transaction() as conn:
+            conn.execute('UPDATE sales_order SET status = ? WHERE id = ?', (status, order_id))
+        ids[status] = order_id
+    rows = models.get_kitting_report()
+    assert {r['order_id'] for r in rows} == {
+        ids['已确认'], ids['生产中'], ids['部分发货'],
+    }
