@@ -26,15 +26,15 @@ def test_bom_hub_has_single_nav_entry_and_tabs(app, client, make_user, login):
     html = client.get('/projects').get_data(as_text=True)
     assert client.get('/projects').status_code == 200
     assert html.count('BOM 管理') == 1
-    assert '项目 BOM' in html
-    assert '产品 BOM' in html
+    assert '工程 BOM' in html
+    assert '生产 BOM' in html
     assert 'href="/products"' in html
     assert '产品与 BOM' not in html
     assert '所有项目' not in html
 
     html = client.get('/products').get_data(as_text=True)
-    assert '项目 BOM' in html
-    assert '产品 BOM' in html
+    assert '工程 BOM' in html
+    assert '生产 BOM' in html
     assert 'href="/projects"' in html
     assert '产品与 BOM' not in html
 
@@ -45,8 +45,8 @@ def test_non_admin_bom_hub_hides_product_tab(app, client, make_user, login):
 
     html = client.get('/projects').get_data(as_text=True)
     assert 'BOM 管理' in html
-    assert '项目 BOM' in html
-    assert '产品 BOM' not in html
+    assert '工程 BOM' in html
+    assert '生产 BOM' not in html
     assert 'href="/products"' not in html
     assert client.get('/products').status_code == 403
 
@@ -59,7 +59,7 @@ def test_project_detail_links_to_root_product_bom(app, client, make_user, login,
     _seed_project_bom(project_id, root_id, leaf_id)
 
     html = client.get(f'/project/{project_id}').get_data(as_text=True)
-    assert '查看产品 BOM' in html
+    assert '查看生产 BOM' in html
     assert f'/products/{root_id}' in html
 
 

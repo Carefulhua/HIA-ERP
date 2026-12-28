@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}项目 BOM - 物料管理系统{% endblock %}
+{% block title %}工程 BOM - 物料管理系统{% endblock %}
 {% block content %}
 {% set active_bom_tab = 'projects' %}
 {% include '_bom_tabs.html' %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h4 class="mb-1"><i class="bi bi-folder"></i> 项目 BOM</h4>
+        <h4 class="mb-1"><i class="bi bi-folder"></i> 工程 BOM</h4>
         <small class="text-muted">工程源 BOM：导入、版本历史与工程变更</small>
     </div>
     <a href="{{ url_for('projects.upload_bom') }}" class="btn btn-success">

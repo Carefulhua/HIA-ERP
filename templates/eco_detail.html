@@ -120,7 +120,7 @@
                 <form method="POST" action="{{ url_for('changes.execute_eco', eco_id=eco.id) }}" class="flex-grow-1">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="btn btn-success w-100" type="submit"
-                            data-confirm="确定执行？变更将立即应用到项目 BOM。">
+                            data-confirm="确定执行？变更将立即应用到工程 BOM。">
                         <i class="bi bi-play-fill"></i> 执行变更
                     </button>
                 </form>

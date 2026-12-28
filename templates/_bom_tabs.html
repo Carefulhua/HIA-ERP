@@ -2,14 +2,14 @@
     <li class="nav-item">
         <a class="nav-link {{ 'active' if active_bom_tab == 'projects' else '' }}"
            href="{{ url_for('projects.list_projects') }}">
-            <i class="bi bi-folder"></i> 项目 BOM
+            <i class="bi bi-folder"></i> 工程 BOM
         </a>
     </li>
     {% if current_user and current_user.role == 'admin' %}
     <li class="nav-item">
         <a class="nav-link {{ 'active' if active_bom_tab == 'products' else '' }}"
            href="{{ url_for('products.list_products') }}">
-            <i class="bi bi-boxes"></i> 产品 BOM
+            <i class="bi bi-boxes"></i> 生产 BOM
         </a>
     </li>
     {% endif %}

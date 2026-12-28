@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ product.part_number }} - 产品 BOM{% endblock %}
+{% block title %}{{ product.part_number }} - 生产 BOM{% endblock %}
 {% block content %}
 {% set active_bom_tab = 'products' %}
 {% include '_bom_tabs.html' %}
@@ -100,7 +100,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="9" class="text-center text-muted py-4">暂无 BOM 行，可在下方手工添加或从项目 BOM 同步。</td>
+                    <td colspan="9" class="text-center text-muted py-4">暂无 BOM 行，可在下方手工添加或从工程 BOM 同步。</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -136,16 +136,16 @@
                 </button>
             </div>
         </form>
-        <small class="text-muted d-block mt-2">手工添加或删除行后，产品 BOM 来源将变为「自定义」。</small>
+        <small class="text-muted d-block mt-2">手工添加或删除行后，生产 BOM 来源将变为「自定义」。</small>
     </div>
 </div>
 
 <div class="card mb-3">
-    <div class="card-header"><i class="bi bi-arrow-repeat"></i> 从项目 BOM 同步</div>
+    <div class="card-header"><i class="bi bi-arrow-repeat"></i> 从工程 BOM 同步</div>
     <div class="card-body">
         <form method="GET" action="{{ url_for('products.product_sync', product_id=product.id) }}" class="row g-2 align-items-end">
             <div class="col-md-4">
-                <label class="form-label small mb-1">项目</label>
+                <label class="form-label small mb-1">来源项目</label>
                 <select class="form-select form-select-sm" name="project_id" required>
                     <option value="">请选择项目</option>
                     {% for project in projects %}
@@ -159,7 +159,7 @@
                 </button>
             </div>
         </form>
-        <small class="text-muted d-block mt-2">从所选项目 BOM 生成同步预览，确认后才写入；自定义来源的产品 BOM 不会被覆盖。</small>
+        <small class="text-muted d-block mt-2">从所选工程 BOM 生成同步预览，确认后才写入；自定义来源的生产 BOM 不会被覆盖。</small>
     </div>
 </div>
 

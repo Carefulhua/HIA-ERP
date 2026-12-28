@@ -127,7 +127,7 @@ def test_admin_list_filters_sources_and_nav(app, client, make_user, login):
     resp = client.get('/products')
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
-    assert '产品 BOM' in html
+    assert '生产 BOM' in html
     assert '/products/new' in html
     assert '暂无产品' in html
     assert 'BOM 管理' in client.get('/materials').get_data(as_text=True)
@@ -173,7 +173,7 @@ def test_non_admin_nav_hides_product_link(app, client, make_user, login):
     make_user('user2', 'pass123', 'user')
     assert login('user2', 'pass123').status_code == 302
     html = client.get('/materials').get_data(as_text=True)
-    assert '产品 BOM' not in html
+    assert '生产 BOM' not in html
 
 
 def test_new_product_get_offers_only_product_categories(app, client, make_user, login):
@@ -535,7 +535,7 @@ def test_sync_target_custom_preview_and_post_rejected(app, client, make_user, lo
     resp = client.get(f'/products/{root}/sync?project_id={project_id}')
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
-    assert '该产品 BOM 为自定义来源，不能从项目同步' in html
+    assert '该生产 BOM 为自定义来源，不能从工程 BOM 同步' in html
     assert '确认同步' not in html
     assert f'action="/products/{root}/sync"' not in html
     assert f'/products/{root}' in html
@@ -543,7 +543,7 @@ def test_sync_target_custom_preview_and_post_rejected(app, client, make_user, lo
     resp = client.post(f'/products/{root}/sync', data={'project_id': str(project_id)},
                        follow_redirects=True)
     assert resp.status_code == 200
-    assert '该产品 BOM 为自定义来源，不能从项目同步' in resp.get_data(as_text=True)
+    assert '该生产 BOM 为自定义来源，不能从工程 BOM 同步' in resp.get_data(as_text=True)
 
     after = models.get_product_bom_lines(root)
     assert [(l['child_part_id'], l['qty']) for l in after] == [

@@ -495,7 +495,7 @@ def _preview_project_bom_sync(conn, project_id: int,
     ).fetchone()
     if target_header and target_header['source_type'] == 'custom':
         preview['target_custom'] = True
-        preview['target_blocked_reason'] = '该产品 BOM 为自定义来源，不能从项目同步'
+        preview['target_blocked_reason'] = '该生产 BOM 为自定义来源，不能从工程 BOM 同步'
         return preview
 
     rows = conn.execute(
@@ -530,14 +530,14 @@ def _preview_project_bom_sync(conn, project_id: int,
         level_text = (row['level'] or '').strip()
         if level_text == '0':
             if int(row['part_id']) != int(product_part_id):
-                raise ValueError('项目 BOM 根物料与产品不一致')
+                raise ValueError('工程 BOM 根物料与产品不一致')
             continue
 
         depth = len(level_text) - len(level_text.lstrip('.'))
         while stack and stack[-1][0] >= depth:
             stack.pop()
         if not stack:
-            raise ValueError('项目 BOM 层级无法匹配父产品')
+            raise ValueError('工程 BOM 层级无法匹配父产品')
         parent_depth, parent_meta = stack[-1]
         parent_gid = ensure_group(parent_meta)
 

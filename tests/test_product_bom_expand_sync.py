@@ -269,12 +269,12 @@ def test_target_custom_blocks_preview_and_apply(app):
     assert preview['project_name'] == 'AICM'
     assert preview['product_part_id'] == root
     assert preview['target_custom'] is True
-    assert preview['target_blocked_reason'] == '该产品 BOM 为自定义来源，不能从项目同步'
+    assert preview['target_blocked_reason'] == '该生产 BOM 为自定义来源，不能从工程 BOM 同步'
     assert preview['groups'] == []
     assert preview['indent_jumps'] == []
     assert preview['skip_custom'] == []
 
-    with pytest.raises(ValueError, match='该产品 BOM 为自定义来源，不能从项目同步'):
+    with pytest.raises(ValueError, match='该生产 BOM 为自定义来源，不能从工程 BOM 同步'):
         models.apply_project_bom_sync(project_id, root, user_id=1)
 
     root_lines = models.get_product_bom_lines(root)
@@ -299,7 +299,7 @@ def test_root_level_zero_points_to_other_part_raises(app):
 
     with pytest.raises(ValueError, match='根物料'):
         models.preview_project_bom_sync(project_id, root)
-    with pytest.raises(ValueError, match='项目 BOM 根物料与产品不一致'):
+    with pytest.raises(ValueError, match='工程 BOM 根物料与产品不一致'):
         models.apply_project_bom_sync(project_id, root, user_id=1)
 
     assert models.get_product_bom(root) is None

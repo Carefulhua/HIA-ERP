@@ -11,7 +11,7 @@
     <div class="btn-group">
         {% if root_product_id and current_user and current_user.role == 'admin' %}
         <a href="{{ url_for('products.product_detail', product_id=root_product_id) }}" class="btn btn-outline-primary">
-            <i class="bi bi-boxes"></i> 查看产品 BOM
+            <i class="bi bi-boxes"></i> 查看生产 BOM
         </a>
         {% endif %}
         <a href="{{ url_for('projects.version_history', project_id=project.id) }}" class="btn btn-outline-info">
