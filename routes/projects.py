@@ -129,7 +129,14 @@ def project_detail(project_id):
         "SELECT COUNT(*) FROM bom_line WHERE project_id = ? AND level != ''",
         (project_id,)
     ).fetchone()[0] > 0
+    root_row = conn.execute(
+        "SELECT p.id FROM bom_line bl JOIN part p ON p.id = bl.part_id "
+        "WHERE bl.project_id = ? AND bl.is_active = 1 AND bl.level = '0' "
+        "AND p.item_type IN ('成品', '半成品') ORDER BY bl.id LIMIT 1",
+        (project_id,)
+    ).fetchone()
     conn.close()
+    root_product_id = root_row['id'] if root_row else None
 
     per_page = 2000 if hierarchical else 50
 
@@ -168,6 +175,7 @@ def project_detail(project_id):
         change_list=models.get_bom_changes(project_id),
         hierarchical=hierarchical,
         hierarchy_levels=hierarchy_levels,
+        root_product_id=root_product_id,
     )
 
 

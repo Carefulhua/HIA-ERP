@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ product.part_number }} - 产品 BOM{% endblock %}
 {% block content %}
+{% set active_bom_tab = 'products' %}
+{% include '_bom_tabs.html' %}
 <div class="d-flex justify-content-between align-items-start mb-4">
     <div>
         <h4 class="mb-1">
@@ -20,6 +22,11 @@
         </small>
     </div>
     <div>
+        {% if bom and bom.source_type == 'project' and bom.project_id %}
+        <a href="{{ url_for('projects.project_detail', project_id=bom.project_id) }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-folder"></i> 查看来源项目
+        </a>
+        {% endif %}
         <a href="{{ url_for('products.product_detail', product_id=product.id, expand=1) }}" class="btn btn-outline-info btn-sm">
             <i class="bi bi-diagram-2"></i> 展开多层 BOM
         </a>

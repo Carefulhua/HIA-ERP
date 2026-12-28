@@ -127,10 +127,10 @@ def test_admin_list_filters_sources_and_nav(app, client, make_user, login):
     resp = client.get('/products')
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
-    assert '产品与 BOM' in html
+    assert '产品 BOM' in html
     assert '/products/new' in html
     assert '暂无产品' in html
-    assert '产品与 BOM' in client.get('/materials').get_data(as_text=True)
+    assert 'BOM 管理' in client.get('/materials').get_data(as_text=True)
 
     p_custom = models.create_product('域控', '成品-自定义')
     p_project = models.create_product('域控', '成品-项目')
@@ -173,7 +173,7 @@ def test_non_admin_nav_hides_product_link(app, client, make_user, login):
     make_user('user2', 'pass123', 'user')
     assert login('user2', 'pass123').status_code == 302
     html = client.get('/materials').get_data(as_text=True)
-    assert '产品与 BOM' not in html
+    assert '产品 BOM' not in html
 
 
 def test_new_product_get_offers_only_product_categories(app, client, make_user, login):

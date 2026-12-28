@@ -37,31 +37,16 @@
                             <li><a class="dropdown-item" href="{{ url_for('statements.list_statements') }}">对账单</a></li>
                         </ul>
                     </li>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('projects.list_projects') }}">
                             <i class="bi bi-folder"></i> BOM 管理
                         </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="{{ url_for('projects.list_projects') }}">所有项目</a></li>
-                            {% if projects %}
-                            {% for p in projects %}
-                            <li><a class="dropdown-item" href="{{ url_for('projects.project_detail', project_id=p.id) }}">{{ p.name }}</a></li>
-                            {% endfor %}
-                            {% endif %}
-                        </ul>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('materials.list_materials') }}">
                             <i class="bi bi-table"></i> 物料清单
                         </a>
                     </li>
-                    {% if current_user and current_user.role == 'admin' %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('products.list_products') }}">
-                            <i class="bi bi-boxes"></i> 产品与 BOM
-                        </a>
-                    </li>
-                    {% endif %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('pn.pn_page') }}">
                             <i class="bi bi-hash"></i> 物料取号
